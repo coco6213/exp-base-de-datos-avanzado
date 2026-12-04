@@ -364,9 +364,9 @@ HITO|ENTREGABLE|RESPONSABLE|FECHAS|DURACIÓN|ESTADO
 H1*|Análisis del caso, requerimientos y diagrama ER|Channel Oblea|09/11 – 13/11/2026|5 días|Completado
 H2*|Base OLTP, dataset simulado y validación|Jean Pool Vasquez|12/11 – 15/11/2026|4 días|Completado
 H3|Procedimientos, triggers, roles y respaldos|Luiz Gutierrez|13/11 – 15/11/2026|3 días|Completado
-H4*|ETL, Data Warehouse y experimento BI (avance S6)|David Domingues|14/11 – 16/11/2026|3 días|Completado
+H4*|ETL, Data Warehouse y experimento BI (avance S6)|David Dominguez|14/11 – 16/11/2026|3 días|Completado
 H5|Componente NoSQL MongoDB (CRUD + comparativa)|Luiz Gutierrez|23/11 – 01/12/2026 (+2 días de contingencia)|7 días|Completado
-H6*|Big Data con PySpark y escalabilidad|David Domingues|24/11 – 01/12/2026 (+3 días de contingencia)|8 días|Completado
+H6*|Big Data con PySpark y escalabilidad|David Dominguez|24/11 – 01/12/2026 (+3 días de contingencia)|8 días|Completado
 H7*|Dashboard Power BI e integración Spark/MongoDB|Jean Pool Vasquez|28/11 – 01/12/2026|4 días|Completado
 H8*|Informe final e Informe de Medición|Channel Oblea|01/12 – 05/12/2026|5 días|En curso
 H9*|Sustentación final (semana 16)|Todos|Semana 16|1 día|Pendiente
@@ -455,14 +455,14 @@ T-13|RNF-06|KPI de Power BI vs consulta SQL|Mismos valores|−0,41 %, 94,8 %, S/
 15/11/2026|Docente: el avance de la semana 6 es el Informe de Proyecto Final hasta Inteligencia de Negocios|Se reorganizó el entregable a esta plantilla|Aviso del aula virtual|Todo el equipo
 15/11/2026|Revisión interna: con el filtro Lima solo aparecía el segmento BODEGA (sesgo del generador)|Generador v2 con segmento independiente de la región; validación V13|E-07b antes/después|Jean Pool Vasquez
 21/11/2026|Compañero de clase: los "KPI" del dashboard eran solo medidas, sin meta|Se separaron medidas y KPI; 3 KPI con meta y semáforo|E-07 antes/después|Channel Oblea
-01/12/2026|Primera corrida de EXP-02 con tiempos erráticos (Power BI abierto)|Se repitió con el equipo libre y 5 repeticiones|resultados/spark|David Domingues
+01/12/2026|Primera corrida de EXP-02 con tiempos erráticos (Power BI abierto)|Se repitió con el equipo libre y 5 repeticiones|resultados/spark|David Dominguez
 01/12/2026|Datos de MongoDB demasiado uniformes (promedio 3,0 en todas las sedes)|Patrón de calificaciones distinto por sede|mongodb/01|Luiz Gutierrez
 
 @@T 14
 Channel Jennifer Oblea Ukuncham|Análisis del caso, requerimientos, diagrama ER, informe e Informe de Medición|diagramas/, informe/|Revisado por el equipo|25 %
 Jean Pool Alexander Vasquez Valderrama|Base OLTP, dataset, validaciones y dashboard Power BI|sql/01, 02, 05, 10; dashboard/|Revisado por el equipo|25 %
 Luiz Orlando Gutierrez Cabanillas|Procedimientos, triggers, roles, respaldos y MongoDB|sql/03, 04, 08, 09, 11; mongodb/|Revisado por el equipo|25 %
-David Estevan Domingues Pairazaman|ETL, Data Warehouse, experimento y PySpark|sql/06, 07; spark/|Revisado por el equipo|25 %
+David Estevan Dominguez Pairazaman|ETL, Data Warehouse, experimento y PySpark|sql/06, 07; spark/|Revisado por el equipo|25 %
 
 @@T 15
 Claude (Anthropic), asistente de programación|Apoyo para generar y depurar scripts SQL, MongoDB, PySpark y Power BI, diagramas y borradores de texto|Código, scripts de automatización, textos y tablas|El equipo ejecutó todos los scripts, revisó las 13 pruebas, la reconciliación, los resultados de Spark y las capturas|Solo datos ficticios; ningún dato personal real; el equipo revisa y asume la autoría
@@ -502,17 +502,17 @@ OE-05 / OE-06|E3 9,5-11,5x; Spark 1,7x con 4 núcleos en 9,3 M filas|DW para rep
 E-01|Dataset original y ficha de procedencia|sql/02_generar_datos.sql; DATOS_FICTICIOS/1_Base_dia_a_dia|v2 / 15-11-2026|Jean Pool Vasquez
 E-02|Dataset procesado y perfil de calidad|evidencias/E-02_validacion_ssms.png; DATOS_FICTICIOS/2_Data_Warehouse|v2 / 15-11-2026|Jean Pool Vasquez
 E-03|Datos sintéticos y método|sql/02 (HASHBYTES); mongodb/01 (fórmulas fijas)|v1.0 / 01-12-2026|Luiz Gutierrez
-E-04|Diseño experimental|sql/07_experimento.sql; spark/analisis_ventas_spark.ipynb (sección 8)|v1.0 / 01-12-2026|David Domingues
+E-04|Diseño experimental|sql/07_experimento.sql; spark/analisis_ventas_spark.ipynb (sección 8)|v1.0 / 01-12-2026|David Dominguez
 E-05|Arquitectura, ER, estrella y respaldos|diagramas/E-05a, E-05b, E-05c; evidencias/E-05_backups_ssms.png|v1.0 / 01-12-2026|Channel Oblea
 E-06|Scripts SQL y capturas|sql/01-11; evidencias/E-06a a E-06d|v1.0 / 01-12-2026|Luiz Gutierrez
 E-07|Dashboard Power BI|dashboard/powerbi/VENTAS.pbip; evidencias/E-07, E-07b|v1.0 / 01-12-2026|Jean Pool Vasquez
-E-08|MongoDB y Spark|mongodb/; spark/; evidencias/E-08a a E-08e; resultados/spark, resultados/mongodb|v1.0 / 01-12-2026|David Domingues
-E-09|Comparación de escenarios|evidencias/E-09, E-09b; resultados/RUN-03_resultados_crudos.csv|v0.6 / 15-11-2026|David Domingues
+E-08|MongoDB y Spark|mongodb/; spark/; evidencias/E-08a a E-08e; resultados/spark, resultados/mongodb|v1.0 / 01-12-2026|David Dominguez
+E-09|Comparación de escenarios|evidencias/E-09, E-09b; resultados/RUN-03_resultados_crudos.csv|v0.6 / 15-11-2026|David Dominguez
 E-10|Logs y salidas|resultados/*.txt, *.log, *.csv|v1.0 / 01-12-2026|Todos
 E-11|Conclusiones y recomendaciones|Capítulo VII|v1.0 / 01-12-2026|Channel Oblea
 E-12|Retroalimentación y mejoras|Sección 5.5|v1.0 / 01-12-2026|Todos
 E-13|Demostración BI|dashboard/powerbi/VENTAS.pbip; sql/demo/DEMO_preguntas_profesor.sql|v1.0 / 01-12-2026|Jean Pool Vasquez
-E-14|Demostración Big Data|spark/analisis_ventas_spark.ipynb; mongodb/02-05|v1.0 / 01-12-2026|David Domingues
+E-14|Demostración Big Data|spark/analisis_ventas_spark.ipynb; mongodb/02-05|v1.0 / 01-12-2026|David Dominguez
 E-15|Aportes individuales|Sección 5.6; historial de GitHub|v1.0 / 01-12-2026|Todos
 E-16|Declaración de uso de IA|Sección 5.7 y declaración final|v1.0 / 01-12-2026|Todos
 

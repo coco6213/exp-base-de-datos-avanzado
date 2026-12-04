@@ -4,7 +4,7 @@ Proyecto final del curso **Base de Datos Avanzadas y Big Data (CIIN1487R)**: eco
 inteligente con SQL Server, MongoDB, Data Warehouse, Power BI y Apache Spark (datos 100 % ficticios).
 
 **Integrantes:** Channel Jennifer Oblea Ukuncham · Jean Pool Alexander Vasquez Valderrama ·
-Luiz Orlando Gutierrez Cabanillas · David Estevan Domingues Pairazaman · **Versión:** `v1.0-final`
+Luiz Orlando Gutierrez Cabanillas · David Estevan Dominguez Pairazaman · **Versión:** `v1.0-final`
 
 ## ¿Qué hay aquí? (en simple)
 

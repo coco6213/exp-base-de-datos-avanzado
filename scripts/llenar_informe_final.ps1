@@ -96,12 +96,12 @@ function ReplaceAll($from, $to, $rangeObj) {
 foreach ($b in ($blocks | ? Kind -eq 'T')) { FillTable $T[[int]$b.Key] $b.Lines; Write-Host "Tabla $($b.Key) llena ($($b.Lines.Count) filas)" }
 
 # ---------- 2) portada, encabezado y pie ----------
-$nombres = @('Channel Jennifer Oblea Ukuncham', 'Jean Pool Alexander Vasquez Valderrama', 'Luiz Orlando Gutierrez Cabanillas', 'David Estevan Domingues Pairazaman')
+$nombres = @('Channel Jennifer Oblea Ukuncham', 'Jean Pool Alexander Vasquez Valderrama', 'Luiz Orlando Gutierrez Cabanillas', 'David Estevan Dominguez Pairazaman')
 for ($i = 0; $i -lt 4; $i++) { SetCell $T[1] ($i + 2) 2 $nombres[$i]; SetCell $T[1] ($i + 2) 3 ('25 % de participaci' + (U 0xF3) + 'n') }
 SetCell $T[1] 7 2 'Base de Datos Avanzadas y Big Data / 226534.7258'
 SetCell $T[1] 8 2 'https://github.com/coco6213/exp-base-de-datos-avanzado (etiqueta v1.0-final)'
 $titulo = 'DataShield 360 ' + (U 0x2013) + ' Distribuidora Andina Comercial S.A.C.'
-$autores = 'Oblea; Vasquez; Gutierrez; Domingues'
+$autores = 'Oblea; Vasquez; Gutierrez; Dominguez'
 foreach ($s in $doc.Sections) {
   foreach ($k in 1..3) {
     [void](ReplaceAll ('<<T' + (U 0xED) + 'tulo del proyecto>>') $titulo $s.Headers.Item($k).Range)

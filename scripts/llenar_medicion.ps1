@@ -6,7 +6,7 @@ $doc = [Runtime.InteropServices.Marshal]::BindToMoniker("$root\informe\INFORME_M
 "Word: " + $doc.Application.Path
 
 # integrantes
-$nombres = @('OBLEA UKUNCHAM, Channel Jennifer', 'VASQUEZ VALDERRAMA, Jean Pool Alexander', 'GUTIERREZ CABANILLAS, Luiz Orlando', 'DOMINGUES PAIRAZAMAN, David Estevan')
+$nombres = @('OBLEA UKUNCHAM, Channel Jennifer', 'VASQUEZ VALDERRAMA, Jean Pool Alexander', 'GUTIERREZ CABANILLAS, Luiz Orlando', 'DOMINGUEZ PAIRAZAMAN, David Estevan')
 $t1 = $doc.Tables.Item(1)
 for ($i = 0; $i -lt 4; $i++) { $t1.Cell($i + 2, 2).Range.Text = $nombres[$i] }
 for ($r = $t1.Rows.Count; $r -ge 6; $r--) { $t1.Rows.Item($r).Delete() }   # quita filas vacias 5 y 6
