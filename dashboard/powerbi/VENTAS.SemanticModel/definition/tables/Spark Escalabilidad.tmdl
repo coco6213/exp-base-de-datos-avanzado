@@ -1,0 +1,57 @@
+table 'Spark Escalabilidad'
+	lineageTag: 2cbf36c8-6553-4020-aef7-f8979dee8e92
+
+	measure 'Tiempo ms' = AVERAGE('Spark Escalabilidad'[TiempoPromedio_ms])
+		formatString: #,0
+		lineageTag: 78f88402-ed88-4749-a84c-a532f1d6edb1
+
+	column Volumen
+		dataType: string
+		lineageTag: 76d51451-9be9-43fa-89c9-1340e627cebb
+		summarizeBy: none
+		sourceColumn: Volumen
+		sortByColumn: Filas
+
+	column Filas
+		dataType: int64
+		isHidden
+		formatString: #,0
+		lineageTag: 31f5f6e5-fe6f-45f0-8050-324ea102ee35
+		summarizeBy: none
+		sourceColumn: Filas
+
+	column Nucleos
+		dataType: string
+		lineageTag: 134252cd-13a4-442e-8002-766fc111d0e5
+		summarizeBy: none
+		sourceColumn: Nucleos
+		sortByColumn: Particiones
+
+	column TiempoPromedio_ms
+		dataType: double
+		isHidden
+		lineageTag: c6fd99f4-dbec-45d7-8b6f-5f63918c5876
+		summarizeBy: none
+		sourceColumn: TiempoPromedio_ms
+
+	column Particiones
+		dataType: int64
+		isHidden
+		formatString: 0
+		lineageTag: c93ecc8b-deff-4948-a240-73ce319b4ac8
+		summarizeBy: none
+		sourceColumn: Particiones
+
+	partition 'Spark Escalabilidad' = m
+		mode: import
+		source =
+				let
+				    Origen = Csv.Document(File.Contents(CarpetaProyecto & "resultados\spark\spark_escalabilidad.csv"), [Delimiter=";", Encoding=65001, QuoteStyle=QuoteStyle.Csv]),
+				    Encabezados = Table.PromoteHeaders(Origen, [PromoteAllScalars=true]),
+				    Tipos = Table.TransformColumnTypes(Encabezados, {{"Factor", Int64.Type}, {"Filas", Int64.Type}, {"Particiones", Int64.Type}, {"TiempoPromedio_ms", type number}}, "en-US"),
+				    ConVolumen = Table.AddColumn(Tipos, "Volumen", each Number.ToText([Filas] / 1000000, "0.0", "es-PE") & " M filas", type text),
+				    ConNucleos = Table.AddColumn(ConVolumen, "Nucleos", each Text.From([Particiones]) & " núcleos", type text),
+				    Resultado = Table.SelectColumns(ConNucleos, {"Volumen", "Filas", "Nucleos", "Particiones", "TiempoPromedio_ms"})
+				in
+				    Resultado
+

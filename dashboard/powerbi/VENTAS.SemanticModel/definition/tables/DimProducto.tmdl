@@ -1,0 +1,32 @@
+table DimProducto
+	lineageTag: 33c8f85c-dc4d-4c0f-8600-27cf782536f3
+
+	column ProductoKey
+		dataType: int64
+		isHidden
+		lineageTag: 15993fb1-9c08-4aae-9c7f-a4bca475bf48
+		summarizeBy: none
+		sourceColumn: ProductoKey
+
+	column Nombre
+		dataType: string
+		lineageTag: 21600332-c151-4658-b195-34fb4af45d24
+		summarizeBy: none
+		sourceColumn: Nombre
+
+	column Categoria
+		dataType: string
+		lineageTag: 5c82375f-bc16-41fc-9a89-dfcd7164220d
+		summarizeBy: none
+		sourceColumn: Categoria
+
+	partition DimProducto = m
+		mode: import
+		source =
+				let
+				    Origen = Sql.Database("localhost", "DW_Andina"),
+				    Tabla = Origen{[Schema="dbo",Item="DimProducto"]}[Data],
+				    Resultado = Table.SelectColumns(Tabla, {"ProductoKey", "Nombre", "Categoria"})
+				in
+				    Resultado
+

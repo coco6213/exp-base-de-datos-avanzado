@@ -1,0 +1,5 @@
+expression CarpetaProyecto = "D:\USUARIO\Desktop\exp-FINAL-VACE-DE-DATOS-AVANSADO\" meta [IsParameterQuery=true, Type="Text", IsParameterQueryRequired=true]
+	lineageTag: 7677ce00-8fcd-431f-b4dd-b714ac9eee07
+
+	annotation PBI_ResultType = Text
+

@@ -1,0 +1,45 @@
+table 'Spark Top10'
+	lineageTag: ad21f291-5bc6-4584-bf85-567130826d2a
+
+	measure 'Ventas Producto' = SUM('Spark Top10'[Ventas_S])
+		formatString: "S/ "#,0
+		lineageTag: 6d6c5d8e-6792-4b33-8070-81c80f85ea65
+
+	column Nombre
+		dataType: string
+		lineageTag: 1eab6663-fcee-4423-8cc9-6122478d8d52
+		summarizeBy: none
+		sourceColumn: Nombre
+
+	column Categoria
+		dataType: string
+		lineageTag: 13aa9942-80ed-4953-a255-c388bc70e7fe
+		summarizeBy: none
+		sourceColumn: Categoria
+
+	column Ventas_S
+		dataType: double
+		isHidden
+		lineageTag: a4c466f8-e27c-478f-86a1-41cdf66ec20d
+		summarizeBy: none
+		sourceColumn: Ventas_S
+
+	column Puesto
+		dataType: int64
+		isHidden
+		lineageTag: 95fa856f-4891-40ed-ab07-8bfb52835f44
+		summarizeBy: none
+		sourceColumn: Puesto
+
+	partition 'Spark Top10' = m
+		mode: import
+		source =
+				let
+				    Origen = Csv.Document(File.Contents(CarpetaProyecto & "resultados\spark\spark_ranking_productos.csv"), [Delimiter=";", Encoding=65001, QuoteStyle=QuoteStyle.Csv]),
+				    Encabezados = Table.PromoteHeaders(Origen, [PromoteAllScalars=true]),
+				    Tipos = Table.TransformColumnTypes(Encabezados, {{"Ventas_S", type number}, {"Unidades", Int64.Type}, {"Puesto", Int64.Type}}, "en-US"),
+				    Top = Table.SelectRows(Tipos, each [Puesto] <= 10),
+				    Resultado = Table.SelectColumns(Top, {"Nombre", "Categoria", "Ventas_S", "Puesto"})
+				in
+				    Resultado
+

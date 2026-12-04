@@ -1,0 +1,26 @@
+table DimCliente
+	lineageTag: a64e5b5f-f067-4230-86c2-a8800673985a
+
+	column ClienteKey
+		dataType: int64
+		isHidden
+		lineageTag: 3900410f-6531-4ff0-b0bd-75b9328af327
+		summarizeBy: none
+		sourceColumn: ClienteKey
+
+	column Segmento
+		dataType: string
+		lineageTag: 01d1455d-4146-4614-ad80-c6cabc1aa20a
+		summarizeBy: none
+		sourceColumn: Segmento
+
+	partition DimCliente = m
+		mode: import
+		source =
+				let
+				    Origen = Sql.Database("localhost", "DW_Andina"),
+				    Tabla = Origen{[Schema="dbo",Item="DimCliente"]}[Data],
+				    Resultado = Table.SelectColumns(Tabla, {"ClienteKey", "Segmento"})
+				in
+				    Resultado
+

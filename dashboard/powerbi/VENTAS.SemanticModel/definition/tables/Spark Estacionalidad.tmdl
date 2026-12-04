@@ -1,0 +1,40 @@
+table 'Spark Estacionalidad'
+	lineageTag: e9640eb3-21d8-422f-9403-fb9e5acbe4a1
+
+	measure 'Venta Promedio Mes' = SUM('Spark Estacionalidad'[VentaPromedioMes])
+		formatString: "S/ "#,0
+		lineageTag: cfa45681-9743-4e8b-9e76-ac318bd04209
+
+	column Mes
+		dataType: int64
+		isHidden
+		formatString: 0
+		lineageTag: d29407f4-684c-4417-83b3-480373791270
+		summarizeBy: none
+		sourceColumn: Mes
+
+	column NombreMes
+		dataType: string
+		lineageTag: 07ae0ceb-1376-4e8b-82d8-9d1c002ca97d
+		summarizeBy: none
+		sourceColumn: NombreMes
+		sortByColumn: Mes
+
+	column VentaPromedioMes
+		dataType: double
+		isHidden
+		lineageTag: 485e5ee2-f229-44ee-abb2-960ced7bf5ea
+		summarizeBy: none
+		sourceColumn: VentaPromedioMes
+
+	partition 'Spark Estacionalidad' = m
+		mode: import
+		source =
+				let
+				    Origen = Csv.Document(File.Contents(CarpetaProyecto & "resultados\spark\spark_estacionalidad.csv"), [Delimiter=";", Encoding=65001, QuoteStyle=QuoteStyle.Csv]),
+				    Encabezados = Table.PromoteHeaders(Origen, [PromoteAllScalars=true]),
+				    Tipos = Table.TransformColumnTypes(Encabezados, {{"Mes", Int64.Type}, {"VentaPromedioMes", type number}}, "en-US"),
+				    Resultado = Table.SelectColumns(Tipos, {"Mes", "NombreMes", "VentaPromedioMes"})
+				in
+				    Resultado
+

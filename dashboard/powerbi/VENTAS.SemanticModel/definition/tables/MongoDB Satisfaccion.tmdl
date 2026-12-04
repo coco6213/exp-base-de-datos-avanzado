@@ -1,0 +1,55 @@
+table 'MongoDB Satisfaccion'
+	lineageTag: 3fff3f55-b251-4ee0-9855-a91b05b58ad0
+
+	measure 'Calificacion Promedio' = AVERAGE('MongoDB Satisfaccion'[CalificacionPromedio])
+		formatString: 0.00
+		lineageTag: 9852e770-6a6c-4b45-9301-5d9acc4a0b42
+
+	measure '% Reclamos' = DIVIDE(SUM('MongoDB Satisfaccion'[Reclamos]), SUM('MongoDB Satisfaccion'[Comentarios]))
+		formatString: 0.0%
+		lineageTag: 90da94b2-c3ad-4452-a1bb-5d53b5b8163b
+
+	column Sede
+		dataType: string
+		lineageTag: 8bedf1b3-1c83-4324-b408-432a047f2378
+		summarizeBy: none
+		sourceColumn: Sede
+
+	column Region
+		dataType: string
+		lineageTag: 577a15fa-a857-44fc-a3f4-6406c9797640
+		summarizeBy: none
+		sourceColumn: Region
+
+	column Comentarios
+		dataType: int64
+		isHidden
+		lineageTag: f9dc9ee5-5667-4134-85e9-c18a165d0cf2
+		summarizeBy: none
+		sourceColumn: Comentarios
+
+	column CalificacionPromedio
+		dataType: double
+		isHidden
+		lineageTag: c592213c-3509-4188-ba9f-a58ee342e224
+		summarizeBy: none
+		sourceColumn: CalificacionPromedio
+
+	column Reclamos
+		dataType: int64
+		isHidden
+		lineageTag: 468842f8-14a6-4b2a-8505-33261c47eff7
+		summarizeBy: none
+		sourceColumn: Reclamos
+
+	partition 'MongoDB Satisfaccion' = m
+		mode: import
+		source =
+				let
+				    Origen = Csv.Document(File.Contents(CarpetaProyecto & "resultados\mongodb\satisfaccion_por_sede.csv"), [Delimiter=";", Encoding=65001, QuoteStyle=QuoteStyle.Csv]),
+				    Encabezados = Table.PromoteHeaders(Origen, [PromoteAllScalars=true]),
+				    Tipos = Table.TransformColumnTypes(Encabezados, {{"Comentarios", Int64.Type}, {"CalificacionPromedio", type number}, {"Reclamos", Int64.Type}}, "en-US"),
+				    Resultado = Table.SelectColumns(Tipos, {"Sede", "Region", "Comentarios", "CalificacionPromedio", "Reclamos"})
+				in
+				    Resultado
+

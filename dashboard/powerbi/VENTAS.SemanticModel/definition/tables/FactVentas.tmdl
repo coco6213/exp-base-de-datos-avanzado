@@ -1,0 +1,137 @@
+table FactVentas
+	lineageTag: cab7e4ed-fb4f-4ab3-8234-7c116096c396
+
+	measure 'Ventas Totales' = SUM(FactVentas[Importe])
+		formatString: "S/ "#,0
+		lineageTag: e0562260-2e13-46e5-b84e-75b64f14ae8a
+
+	measure Unidades = SUM(FactVentas[Cantidad])
+		formatString: #,0
+		lineageTag: a6160aa7-12cd-4b44-859f-bb44267e9751
+
+	measure 'Precio Promedio' = DIVIDE([Ventas Totales], [Unidades])
+		formatString: "S/ "0.00
+		lineageTag: 6e9d6527-d855-4db3-8605-fcf7edc0b034
+
+	measure 'Ventas 2025' = CALCULATE([Ventas Totales], DimTiempo[Anio] = 2025)
+		formatString: "S/ "#,0
+		displayFolder: KPI
+		lineageTag: 7f983949-871e-48e2-9461-f70b417a214b
+
+	measure 'Ventas 2024' = CALCULATE([Ventas Totales], DimTiempo[Anio] = 2024)
+		formatString: "S/ "#,0
+		displayFolder: KPI
+		lineageTag: 9f783ca5-092b-40bf-86de-8b3e3e82bc10
+
+	measure 'Meta Ventas 2025' = [Ventas 2024] * 1.05
+		formatString: "S/ "#,0
+		displayFolder: KPI
+		lineageTag: 48487208-60d5-4ad9-8ea3-3709d67ef5c0
+
+	measure 'KPI Crecimiento' = DIVIDE([Ventas 2025], [Ventas 2024]) - 1
+		formatString: 0.00%
+		displayFolder: KPI
+		lineageTag: 2dfc2c19-c0c4-411b-a4b1-1e876198db09
+
+	measure 'KPI Cumplimiento Meta' = DIVIDE([Ventas 2025], [Meta Ventas 2025])
+		formatString: 0.0%
+		displayFolder: KPI
+		lineageTag: b103b1bf-551e-4418-807f-ab4d0b66c29b
+
+	measure 'KPI Precio 2025' = DIVIDE([Ventas 2025], CALCULATE([Unidades], DimTiempo[Anio] = 2025))
+		formatString: "S/ "0.00
+		displayFolder: KPI
+		lineageTag: 7e495f11-1234-4ade-883f-8f05b0f226c6
+
+	measure 'Estado Crecimiento' = IF([KPI Crecimiento] >= 0.05, "✔ CUMPLE · meta ≥ +5 %", "✖ NO CUMPLE · meta ≥ +5 %")
+		displayFolder: KPI
+		lineageTag: ad2c81a6-5ad1-4fa0-8063-2894660525b4
+
+	measure 'Estado Cumplimiento' = IF([KPI Cumplimiento Meta] >= 1, "✔ CUMPLE · meta 100 %", "✖ NO CUMPLE · meta 100 %")
+		displayFolder: KPI
+		lineageTag: b53fdbd9-55b3-4222-b22e-81a88dc673eb
+
+	measure 'Estado Precio' = IF([KPI Precio 2025] >= 24, "✔ CUMPLE · meta ≥ S/ 24,00", "✖ NO CUMPLE · meta ≥ S/ 24,00")
+		displayFolder: KPI
+		lineageTag: 57389bdc-b0ed-4e4a-8f56-b0615ebd9a04
+
+	measure 'Color Crecimiento' = IF([KPI Crecimiento] >= 0.05, "#2E7D32", "#C62828")
+		displayFolder: KPI
+		lineageTag: 0071de2b-e49c-4c5a-b883-7c21a662172f
+
+	measure 'Color Cumplimiento' = IF([KPI Cumplimiento Meta] >= 1, "#2E7D32", "#C62828")
+		displayFolder: KPI
+		lineageTag: 82a619dc-23f3-4d07-9e5f-de4acf48a234
+
+	measure 'Color Precio' = IF([KPI Precio 2025] >= 24, "#2E7D32", "#C62828")
+		displayFolder: KPI
+		lineageTag: d9803b5b-a3a4-44aa-9f55-145ab4b049bd
+
+	measure 'KPI Cumplidos' =
+			VAR n = INT([KPI Crecimiento] >= 0.05) + INT([KPI Cumplimiento Meta] >= 1) + INT([KPI Precio 2025] >= 24)
+			RETURN n & " de 3 KPI cumplidos"
+		displayFolder: KPI
+		lineageTag: bf6da00f-e121-4094-bf9b-61784923c7a0
+
+	column TiempoKey
+		dataType: int64
+		isHidden
+		lineageTag: abd8053a-b1fc-437f-8d39-cebc4d52d745
+		summarizeBy: none
+		sourceColumn: TiempoKey
+
+	column ProductoKey
+		dataType: int64
+		isHidden
+		lineageTag: 80566f88-e841-4dfc-9e8c-b9cf82df82a7
+		summarizeBy: none
+		sourceColumn: ProductoKey
+
+	column ClienteKey
+		dataType: int64
+		isHidden
+		lineageTag: 32490b87-3349-49fa-b8f7-2a889aa77e68
+		summarizeBy: none
+		sourceColumn: ClienteKey
+
+	column SedeKey
+		dataType: int64
+		isHidden
+		lineageTag: b0811bcf-2afd-417a-83cf-1d8bcc64c399
+		summarizeBy: none
+		sourceColumn: SedeKey
+
+	column VentaID
+		dataType: int64
+		isHidden
+		lineageTag: e5978987-37f4-43b8-8832-851c67d32e7f
+		summarizeBy: none
+		sourceColumn: VentaID
+
+	column Cantidad
+		dataType: int64
+		isHidden
+		formatString: #,0
+		lineageTag: ad070ffa-9296-4ba5-8230-3d0e0e6ec933
+		summarizeBy: none
+		sourceColumn: Cantidad
+
+	column Importe
+		dataType: double
+		isHidden
+		formatString: "S/ "#,0.00
+		lineageTag: 1d6ec653-1e5e-4d45-84a7-229e074c27f2
+		summarizeBy: none
+		sourceColumn: Importe
+
+	partition FactVentas = m
+		mode: import
+		source =
+				let
+				    Origen = Sql.Database("localhost", "DW_Andina"),
+				    Tabla = Origen{[Schema="dbo",Item="FactVentas"]}[Data],
+				    SoloPeriodo = Table.SelectRows(Tabla, each [TiempoKey] < 20260101),   // solo 2023-2025 (excluye ventas de prueba)
+				    Resultado = Table.TransformColumnTypes(Table.SelectColumns(SoloPeriodo, {"TiempoKey", "ProductoKey", "ClienteKey", "SedeKey", "VentaID", "Cantidad", "Importe"}), {{"Importe", type number}})
+				in
+				    Resultado
+

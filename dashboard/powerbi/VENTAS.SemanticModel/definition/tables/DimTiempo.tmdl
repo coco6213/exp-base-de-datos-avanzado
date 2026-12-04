@@ -1,0 +1,75 @@
+table DimTiempo
+	lineageTag: fb4b815b-0e89-4512-be64-34bde13dd819
+
+	column TiempoKey
+		dataType: int64
+		isHidden
+		lineageTag: 6100c93f-e314-416c-9eed-fb7b0e7ffa19
+		summarizeBy: none
+		sourceColumn: TiempoKey
+
+	column Fecha
+		dataType: dateTime
+		formatString: Long Date
+		lineageTag: a20fc87b-25b0-4173-a074-5dc17a03424d
+		summarizeBy: none
+		sourceColumn: Fecha
+
+		annotation UnderlyingDateTimeDataType = Date
+
+	column Anio
+		dataType: int64
+		formatString: 0
+		lineageTag: a44184ad-d2dd-4689-a8f1-d05d2ac5242b
+		summarizeBy: none
+		sourceColumn: Anio
+
+	column Mes
+		dataType: int64
+		formatString: 0
+		lineageTag: 0863c8a9-752c-46b9-9177-ae1b9eb4e322
+		summarizeBy: none
+		sourceColumn: Mes
+
+	column NombreMes
+		dataType: string
+		lineageTag: ebdfd936-6bfc-4368-8fd2-16e7b041ccc1
+		summarizeBy: none
+		sourceColumn: NombreMes
+		sortByColumn: Mes
+
+	column AnioMes
+		dataType: int64
+		isHidden
+		formatString: 0
+		lineageTag: 5dcf2444-5da4-4ede-b72c-e492c2817b73
+		summarizeBy: none
+		sourceColumn: AnioMes
+
+	column Periodo
+		dataType: string
+		lineageTag: 2bdf9000-4b9d-4494-9bb6-8000d131dcee
+		summarizeBy: none
+		sourceColumn: Periodo
+		sortByColumn: AnioMes
+
+	column Temporada
+		dataType: string
+		lineageTag: d675e2c7-652a-4533-a3fb-02e0ee8d7e1f
+		summarizeBy: none
+		sourceColumn: Temporada
+
+	partition DimTiempo = m
+		mode: import
+		source =
+				let
+				    Origen = Sql.Database("localhost", "DW_Andina"),
+				    Tabla = Origen{[Schema="dbo",Item="DimTiempo"]}[Data],
+				    Periodo = Table.SelectRows(Tabla, each [Anio] <= 2025),   // solo los años con ventas (2023-2025)
+				    ConAnioMes = Table.AddColumn(Periodo, "AnioMes", each [Anio] * 100 + [Mes], Int64.Type),
+				    ConPeriodo = Table.AddColumn(ConAnioMes, "Periodo", each Text.From([Anio]) & "-" & Text.PadStart(Text.From([Mes]), 2, "0"), type text),
+				    ConTemporada = Table.AddColumn(ConPeriodo, "Temporada", each if [EsCampana] then "CAMPAÑA NOV-DIC" else "REGULAR", type text),
+				    Resultado = Table.SelectColumns(ConTemporada, {"TiempoKey", "Fecha", "Anio", "Mes", "NombreMes", "AnioMes", "Periodo", "Temporada"})
+				in
+				    Resultado
+

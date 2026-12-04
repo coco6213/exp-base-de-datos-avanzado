@@ -2,3 +2,8 @@
 ~$*
 *.tmp
 informe/trabajo.docx
+
+# cache local de Power BI y Python
+dashboard/powerbi/**/.pbi/
+__pycache__/
+.ipynb_checkpoints/

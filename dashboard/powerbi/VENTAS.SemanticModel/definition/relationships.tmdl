@@ -1,0 +1,16 @@
+relationship 4920ee16-754f-4799-aeed-d9eefb5edb70
+	fromColumn: FactVentas.TiempoKey
+	toColumn: DimTiempo.TiempoKey
+
+relationship 65bd7c39-5629-4905-bbd1-d246093ce601
+	fromColumn: FactVentas.ProductoKey
+	toColumn: DimProducto.ProductoKey
+
+relationship 1c70e92e-b1aa-492d-b6d4-c40190443524
+	fromColumn: FactVentas.SedeKey
+	toColumn: DimSede.SedeKey
+
+relationship 0c6d32ef-26ac-437e-acc6-365cb68e99ae
+	fromColumn: FactVentas.ClienteKey
+	toColumn: DimCliente.ClienteKey
+

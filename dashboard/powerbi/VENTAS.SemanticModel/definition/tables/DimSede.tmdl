@@ -1,0 +1,32 @@
+table DimSede
+	lineageTag: deeb0d76-5fa2-463b-8e3e-8ec1b6cd801b
+
+	column SedeKey
+		dataType: int64
+		isHidden
+		lineageTag: af0d7532-4fc5-4a9e-a921-6ebf986bc222
+		summarizeBy: none
+		sourceColumn: SedeKey
+
+	column Sede
+		dataType: string
+		lineageTag: 3432d9ce-0822-4eb5-940f-22804c1b4ee3
+		summarizeBy: none
+		sourceColumn: Sede
+
+	column Region
+		dataType: string
+		lineageTag: 5243342c-5b10-4e6e-84e7-6445678ad6f7
+		summarizeBy: none
+		sourceColumn: Region
+
+	partition DimSede = m
+		mode: import
+		source =
+				let
+				    Origen = Sql.Database("localhost", "DW_Andina"),
+				    Tabla = Origen{[Schema="dbo",Item="DimSede"]}[Data],
+				    Resultado = Table.SelectColumns(Tabla, {"SedeKey", "Sede", "Region"})
+				in
+				    Resultado
+

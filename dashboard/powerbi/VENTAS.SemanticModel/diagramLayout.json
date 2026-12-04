@@ -1,0 +1,130 @@
+{
+  "version": "1.1.0",
+  "diagrams": [
+    {
+      "ordinal": 0,
+      "scrollPosition": {
+        "x": 0,
+        "y": 0
+      },
+      "nodes": [
+        {
+          "location": {
+            "x": 339.52576198313108,
+            "y": 156.05509710641621
+          },
+          "nodeIndex": "FactVentas",
+          "size": {
+            "height": 300,
+            "width": 234
+          },
+          "zIndex": 0
+        },
+        {
+          "location": {
+            "x": 631.49987585115912,
+            "y": 336.08955277333871
+          },
+          "nodeIndex": "DimCliente",
+          "size": {
+            "height": 128,
+            "width": 234
+          },
+          "zIndex": 0
+        },
+        {
+          "location": {
+            "x": 50,
+            "y": 310.61721017219554
+          },
+          "nodeIndex": "DimProducto",
+          "size": {
+            "height": 152,
+            "width": 234
+          },
+          "zIndex": 0
+        },
+        {
+          "location": {
+            "x": 209.5880783122617,
+            "y": -50
+          },
+          "nodeIndex": "DimSede",
+          "size": {
+            "height": 152,
+            "width": 234
+          },
+          "zIndex": 0
+        },
+        {
+          "location": {
+            "x": 333.66632761997209,
+            "y": 515.21534078331251
+          },
+          "nodeIndex": "DimTiempo",
+          "size": {
+            "height": 272,
+            "width": 234
+          },
+          "zIndex": 0
+        },
+        {
+          "location": {
+            "x": 865.49987585115923,
+            "y": 294.60767039165626
+          },
+          "nodeIndex": "MongoDB Satisfaccion",
+          "size": {
+            "height": 248,
+            "width": 234
+          },
+          "zIndex": 0
+        },
+        {
+          "location": {
+            "x": 1149.4998758511592,
+            "y": 318.60767039165626
+          },
+          "nodeIndex": "Spark Escalabilidad",
+          "size": {
+            "height": 200,
+            "width": 234
+          },
+          "zIndex": 0
+        },
+        {
+          "location": {
+            "x": 1433.4998758511592,
+            "y": 330.60767039165626
+          },
+          "nodeIndex": "Spark Estacionalidad",
+          "size": {
+            "height": 176,
+            "width": 234
+          },
+          "zIndex": 0
+        },
+        {
+          "location": {
+            "x": 1717.4998758511592,
+            "y": 318.60767039165626
+          },
+          "nodeIndex": "Spark Top10",
+          "size": {
+            "height": 200,
+            "width": 234
+          },
+          "zIndex": 0
+        }
+      ],
+      "name": "Todas las tablas",
+      "zoomValue": 100,
+      "pinKeyFieldsToTop": false,
+      "showExtraHeaderInfo": false,
+      "hideKeyFieldsWhenCollapsed": false,
+      "tablesLocked": false
+    }
+  ],
+  "selectedDiagram": "Todas las tablas",
+  "defaultDiagram": "Todas las tablas"
+}

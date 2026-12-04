@@ -1,0 +1,25 @@
+model Model
+	culture: es-PE
+	defaultPowerBIDataSourceVersion: powerBI_V3
+	discourageImplicitMeasures
+	sourceQueryCulture: es-PE
+	dataAccessOptions
+		legacyRedirects
+		returnErrorValuesAsNull
+
+annotation __PBI_TimeIntelligenceEnabled = 0
+
+annotation PBI_QueryOrder = ["DimTiempo","DimProducto","DimSede","DimCliente","FactVentas","Spark Top10","Spark Estacionalidad","Spark Escalabilidad","MongoDB Satisfaccion","CarpetaProyecto"]
+
+annotation PBI_ProTooling = ["DevMode"]
+
+ref table DimTiempo
+ref table DimProducto
+ref table DimSede
+ref table DimCliente
+ref table FactVentas
+ref table 'Spark Top10'
+ref table 'Spark Estacionalidad'
+ref table 'Spark Escalabilidad'
+ref table 'MongoDB Satisfaccion'
+

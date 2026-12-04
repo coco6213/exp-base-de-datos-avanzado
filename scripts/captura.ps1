@@ -1,7 +1,7 @@
 ﻿# Captura de pantalla de una ventana (por su proceso) y marcado con cuadros rojos.
 #   Captura: captura.ps1 -Proceso EXCEL -Salida img.png
 #   Marcar : captura.ps1 -Marcar img.png -Cuadros "x,y,w,h;x,y,w,h" [-Etiquetas "1;2"]
-param([string]$Proceso, [string]$Salida, [string]$Marcar, [string]$Cuadros, [string]$Etiquetas, [switch]$Pantalla, [int]$Tamano = 16)
+param([string]$Proceso, [string]$Salida, [string]$Marcar, [string]$Cuadros, [string]$Etiquetas, [switch]$Pantalla, [int]$Tamano = 16, [switch]$Derecha)
 Add-Type -AssemblyName System.Drawing
 Add-Type @"
 using System; using System.Runtime.InteropServices;
@@ -28,9 +28,10 @@ if ($Marcar) {
     $g.DrawRectangle($pen, $v[0], $v[1], $v[2], $v[3])
     if ($i -lt $et.Count -and $et[$i]) {
       $sz = $g.MeasureString($et[$i], $font)
-      $y = [Math]::Max(0, $v[1] - $sz.Height - 2)
-      $g.FillRectangle([Drawing.Brushes]::Red, $v[0], $y, $sz.Width + 6, $sz.Height)
-      $g.DrawString($et[$i], $font, [Drawing.Brushes]::White, $v[0] + 3, $y)
+      $y = [Math]::Max(0, $v[1] - $sz.Height - 2); $x = $v[0]
+      if ($Derecha) { $x = $v[0] + $v[2] - $sz.Width - 8; $y = $v[1] + 3 }   # etiqueta dentro del cuadro, arriba a la derecha
+      $g.FillRectangle([Drawing.Brushes]::Red, $x, $y, $sz.Width + 6, $sz.Height)
+      $g.DrawString($et[$i], $font, [Drawing.Brushes]::White, $x + 3, $y)
     }
     $i++
   }
@@ -56,3 +57,4 @@ $bmp = New-Object Drawing.Bitmap $W, $H
 $g = [Drawing.Graphics]::FromImage($bmp); $g.CopyFromScreen($L, $T, 0, 0, $bmp.Size); $g.Dispose()
 $bmp.Save($Salida, [Drawing.Imaging.ImageFormat]::Png); $bmp.Dispose()
 "Captura: $Salida ($W x $H)"
+

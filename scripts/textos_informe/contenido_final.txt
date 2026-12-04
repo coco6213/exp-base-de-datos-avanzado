@@ -1,0 +1,647 @@
+﻿@@H RESUMEN
+Distribuidora Andina Comercial S.A.C. (empresa ficticia del caso DataShield 360) vende productos de consumo masivo en Lima, Arequipa y Trujillo, pero decidía con reportes de Excel armados a mano cada fin de mes y su base SQL Server no tenía automatización, auditoría ni respaldos formales. El objetivo fue construir un ecosistema de datos seguro e inteligente que integre 7 componentes: (1) una base transaccional de 11 tablas; (2) 3 procedimientos almacenados y 2 triggers de auditoría con TRY-CATCH y COMMIT/ROLLBACK; (3) 3 roles, política de respaldo completo, diferencial y de log y una matriz de cumplimiento (Ley 29733 e ISO/IEC 27001); (4) una colección MongoDB con 600 comentarios de clientes y sus 4 operaciones CRUD; (5) un Data Warehouse en esquema estrella cargado por un ETL con 5 reglas de calidad; (6) un dashboard en Power BI con 3 KPI con meta, análisis OLAP y tendencia; y (7) un análisis Big Data con PySpark. Se usó un dataset simulado y reproducible de 200 000 ventas y 599 808 líneas (2023-2025). El experimento comparó 3 escenarios de base de datos con 4 consultas y 10 repeticiones, y probó Spark con 0,58, 2,3 y 9,3 millones de filas y 1, 4 y 12 núcleos. El Data Warehouse respondió los reportes entre 9,5 y 11,5 veces más rápido que la base transaccional; el ETL cuadró al céntimo (S/ 180 113 494,64); con 9,3 millones de filas Spark fue 1,7 veces más rápido con 4 núcleos que con 1. Los resultados muestran que las ventas están estancadas (−0,41 % en 2025, 1 de 3 KPI cumplidos), que la campaña de noviembre-diciembre vende 2,5 veces más por mes y que Trujillo tiene la peor satisfacción (2,65 de 5). Se concluye que la arquitectura híbrida (SQL Server para transacciones, Data Warehouse para reportes, MongoDB para datos no estructurados y Spark para volumen creciente) resuelve el problema del caso.
+Palabras clave: data warehouse, ETL, MongoDB, Apache Spark, Power BI.
+@@H ABSTRACT
+Distribuidora Andina Comercial S.A.C. (a fictitious company from the DataShield 360 case) sells consumer goods in Lima, Arequipa and Trujillo, but it made decisions with hand-made Excel reports at the end of each month, and its SQL Server database had no automation, auditing or formal backups. The goal was to build a secure and intelligent data ecosystem that integrates 7 components: (1) an 11-table transactional database; (2) 3 stored procedures and 2 audit triggers with TRY-CATCH and COMMIT/ROLLBACK; (3) 3 roles, a full, differential and log backup policy, and a compliance matrix (Peruvian Law 29733 and ISO/IEC 27001); (4) a MongoDB collection with 600 customer comments and its 4 CRUD operations; (5) a star-schema Data Warehouse loaded by an ETL with 5 quality rules; (6) a Power BI dashboard with 3 KPIs with targets, OLAP analysis and trend; and (7) a Big Data analysis with PySpark. A simulated, reproducible dataset of 200,000 sales and 599,808 lines (2023-2025) was used. The experiment compared 3 database scenarios with 4 queries and 10 repetitions, and tested Spark with 0.58, 2.3 and 9.3 million rows and 1, 4 and 12 cores. The Data Warehouse answered the reports between 9.5 and 11.5 times faster than the transactional database; the ETL reconciled to the cent (S/ 180,113,494.64); with 9.3 million rows Spark was 1.7 times faster with 4 cores than with 1. The results show that sales are flat (−0.41% in 2025, 1 of 3 KPIs met), that the November-December campaign sells 2.5 times more per month, and that Trujillo has the lowest satisfaction (2.65 out of 5). We conclude that the hybrid architecture (SQL Server for transactions, Data Warehouse for reports, MongoDB for unstructured data and Spark for growing volume) solves the problem of the case.
+Keywords: data warehouse, ETL, MongoDB, Apache Spark, Power BI.
+@@H 1.1 Contexto y necesidad empresarial
+Distribuidora Andina Comercial S.A.C. es una empresa ficticia que distribuye productos de consumo masivo (abarrotes, bebidas, lácteos, limpieza, snacks, etc.) a bodegas, minimarkets y mayoristas desde 6 almacenes en Lima, Arequipa y Trujillo. Sus procesos críticos son: ventas, control de inventario y distribución.
+Usuarios: vendedores (registran ventas), jefes de almacén (controlan stock), gerencia comercial y general (deciden metas, compras y campañas), atención al cliente (recibe reclamos) y el área de TI liderada por Diego Paredes.
+Situación inicial (línea base del caso): la base SQL Server no tenía procedimientos estandarizados ni triggers de auditoría, los respaldos eran manuales, los gerentes decidían con reportes de Excel que se armaban una vez al mes y los comentarios de los clientes no se guardaban en ningún sistema. Además, la autoridad de protección de datos exige demostrar cumplimiento en 60 días. El caso cita que el 78 % de empresas peruanas medianas tuvo incidentes de pérdida de datos y que el 91 % decide sin soporte analítico formal.
+Línea base cuantitativa: 200 000 ventas en 3 años (≈ 5 556 por mes), 599 808 líneas de detalle y S/ 185,6 millones facturados (incluye anuladas). Con la base actual sin optimizar, un reporte por región y mes tarda 266 ms y lee 4 818 páginas (escenario E1), y la información llega a la gerencia con 30 días de retraso.
+@@H 1.2 Formulación del problema de ingeniería
+Problema: ¿cómo transformar una base de datos transaccional sin controles en un ecosistema de datos que proteja la información, guarde también datos no estructurados y entregue indicadores de ventas confiables y rápidos a la gerencia, sobre cientos de miles de registros que crecen más de 40 % al año?
+Causas: (1) la misma base sirve para registrar ventas y para hacer reportes, lo que la vuelve lenta para analizar; (2) no hay reglas automáticas que eviten errores (por ejemplo, vender sin stock); (3) no se registra quién cambia datos sensibles; (4) los datos tienen problemas de calidad (ventas anuladas mezcladas, nombres con espacios, emails vacíos); (5) las opiniones de clientes llegan en texto libre y con campos variables, que no encajan en tablas fijas.
+Consecuencias: decisiones tardías (un mes de retraso), riesgo de sanción por la Ley N.° 29733, pérdida de información ante fallas y reportes que no cuadran.
+Restricciones: usar SQL Server (motor de la empresa), una sola laptop de laboratorio (sin clúster), costo cero en licencias (SQL Server Developer, MongoDB Community, Spark y Power BI Desktop son gratuitos), datos ficticios y plazo del ciclo académico.
+Por qué BI y Big Data: la solución BI (ETL + Data Warehouse + Power BI) resuelve la necesidad de indicadores confiables; la solución Big Data (PySpark + MongoDB) atiende el crecimiento del volumen y la variedad de datos (comentarios en JSON) que una sola base relacional no maneja con eficiencia.
+@@H 1.3 Objetivos
+Objetivo general: implementar y validar un ecosistema de datos para Distribuidora Andina que entregue indicadores de ventas reconciliados al 100 % con el origen, responda los reportes al menos 5 veces más rápido que la base transaccional, proteja los datos personales con roles y auditoría, y procese con Spark volúmenes de al menos 10 000 registros.
+Objetivos específicos:
+OE-01 (Base y automatización): crear la base transaccional con al menos 6 tablas relacionadas, 3 procedimientos almacenados y 2 triggers con TRY-CATCH y COMMIT/ROLLBACK, verificados con pruebas.
+OE-02 (Seguridad): implementar 3 roles con privilegios distintos, respaldos completo, diferencial y de log, y una matriz de cumplimiento con 2 estándares.
+OE-03 (NoSQL): diseñar una colección MongoDB con las 4 operaciones CRUD y compararla con SQL en al menos 5 criterios.
+OE-04 (BI): diseñar un esquema estrella con 1 hecho y al menos 3 dimensiones, un ETL con al menos 3 reglas cuya reconciliación tenga diferencia S/ 0,00 y un dashboard con al menos 4 visualizaciones, KPI, OLAP y tendencia.
+OE-05 (Big Data): procesar con PySpark al menos 10 000 registros con DataFrames y SparkSQL y obtener al menos 2 resultados analíticos.
+OE-06 (Experimentación): medir con al menos 3 escenarios y repeticiones el rendimiento de la solución BI y la escalabilidad de Spark.
+@@H 1.4 Alcance, restricciones y supuestos
+Incluido: procesos de ventas, inventario y atención al cliente; base OLTP DistribuidoraAndina (11 tablas); automatización (3 procedimientos y 2 triggers); seguridad (3 roles, permisos por columna, auditoría, respaldos y matriz normativa); colección MongoDB comentarios_clientes; ETL y Data Warehouse DW_Andina; dashboard Power BI de 2 páginas; notebook PySpark; experimento de rendimiento y escalabilidad.
+Excluido: publicación del dashboard en la nube (requiere licencia Power BI Pro), clúster Spark de varias máquinas, datos reales de clientes y ventas en tiempo real (streaming).
+Restricciones técnicas: (1) una sola laptop con SQL Server 2025 Developer, MongoDB 9.0 y Spark 3.5 en modo local; (2) Spark usa los 12 núcleos de la laptop como si fueran nodos; (3) datos 100 % simulados por privacidad; (4) costo de licencias S/ 0.
+Supuestos verificables: el volumen simulado (≈ 600 000 líneas) representa 3 años de una distribuidora mediana; la campaña de noviembre-diciembre es realista; las consultas Q1-Q4 representan las preguntas reales de la gerencia; multiplicar el dataset ×4 y ×16 simula el crecimiento de 40 % anual durante 4 y 8 años.
+Correspondencia con el desafío del curso (dónde se encuentra cada componente pedido):
+[[NT:mapa]]
+@@H 1.5 Stakeholders y criterios de éxito
+La tabla resume quién usa la solución, qué decide y cómo sabremos que la solución funciona.
+@@H 1.6 Fuentes, gobierno y ética de los datos
+Procedencia: todos los datos son simulados con el script 02_generar_datos.sql y el script MongoDB 01_crear_coleccion.js (sin datos reales de personas). Ambos generadores son deterministas: no usan valores al azar, por eso siempre crean el mismo dataset (huella verificada dos veces, evidencia E-01).
+Datos personales: la tabla Cliente contiene RUC, email y teléfono. Se aplicó minimización: el Data Warehouse, MongoDB y Spark no copian esos campos (MongoDB solo guarda el ClienteID) y el rol analista tiene prohibido (DENY) leerlos.
+Calidad: se perfiló el dataset con 13 validaciones en SQL y controles en Spark (vacíos, valores no válidos y repetidos). Se detectaron y trataron 50 clientes sin email, 8 productos con nombres sucios y 5 893 ventas anuladas.
+Control de acceso y retención: 3 roles; la auditoría guarda quién, qué y cuándo; los respaldos se retienen 30 días y los comentarios de MongoDB 2 años.
+Riesgo de sesgo: en la versión 1 del dataset todos los clientes de Lima salían como "bodega"; se detectó en el dashboard y se corrigió (sección 5.5).
+@@H 2.1 Antecedentes
+A1. Chaudhuri y Dayal (1997) revisaron la tecnología de data warehousing y OLAP. Problema: las bases operativas no sirven para análisis. Método: extracción, limpieza y carga a un almacén separado con modelo multidimensional. Aporte: justifica separar la base OLTP del Data Warehouse y usar operaciones OLAP en el dashboard.
+A2. Kimball y Ross (2013) propusieron el diseño dimensional en 4 pasos: proceso, grano, dimensiones y hechos. Datos: casos de retail y distribución. Resultado: modelos simples y rápidos para el usuario. Aporte: seguimos estos pasos para FactVentas (grano = un producto en una venta).
+A3. Abadi, Madden y Hachem (2008) compararon bases por columnas y por filas con el Star Schema Benchmark. Resultado: el almacenamiento por columnas fue cerca de 10 veces más rápido en consultas analíticas. Aporte: anticipa el resultado de nuestro escenario E3 (columnstore) frente a E2 (índices por filas).
+A4. Larson et al. (2011) presentaron los índices columnstore de SQL Server: almacenamiento por columnas comprimido y procesamiento por lotes. Resultado: mejoras de un orden de magnitud en consultas de data warehouse. Aporte: respalda usar CLUSTERED COLUMNSTORE en FactVentas y la meta de ≥ 5 veces más rápido.
+A5. Zaharia et al. (2016) describieron Apache Spark como motor unificado que procesa datos en memoria y en paralelo con DataFrames y SQL. Resultado: hasta 100 veces más rápido que MapReduce en cargas iterativas. Aporte: justifica PySpark para el análisis de ventas y la prueba de escalabilidad con varios núcleos.
+A6. Sarasa Cabezuelo (2016) explica el modelo documental de MongoDB: documentos JSON flexibles, sin esquema fijo y con consultas de agregación. Aporte: guió el diseño de la colección comentarios_clientes con campos opcionales (reclamo, fotos, respuesta).
+@@H 2.2 Fundamentos de Inteligencia de Negocios
+Inteligencia de Negocios (BI): convertir datos en información útil para decidir. En simple: pasar de "miles de ventas sueltas" a "cuánto vendimos por región este mes".
+ETL: Extraer (copiar de la base del día a día), Transformar (limpiar y ordenar) y Cargar (guardar en el almacén de análisis).
+Modelado dimensional: una tabla de hechos (lo que se mide: cantidad e importe) rodeada de dimensiones (cuándo, qué, quién y dónde). Si las dimensiones no se dividen es un esquema estrella; si se dividen, copo de nieve.
+Data warehouse y data mart: el data warehouse junta los datos de la empresa para analizarlos; un data mart es una parte enfocada en un área. DW_Andina funciona como data mart de ventas.
+OLAP: analizar datos "en cubo": rebanar (slice, solo 2025), cortar en dados (dice, solo Trujillo y 2024), profundizar (drill-down, de año a mes) y girar (pivot).
+Medidas y KPI: una medida describe la situación (ventas totales); un KPI compara un resultado con su meta y dice si se cumplió (crecimiento anual frente a la meta de +5 %).
+Visualización: cada gráfico debe responder una pregunta de negocio y apoyar una decisión.
+@@H 2.3 Fundamentos de Big Data
+Big Data no se justifica solo por usar una herramienta, sino por características medibles del problema:
+Volumen: hoy 600 000 líneas en 3 años; con el crecimiento de 40 % anual del caso, en 8 años se superarían 9 millones de líneas, volumen que se probó en Spark (×16).
+Variedad: los comentarios de clientes llegan en texto libre y con campos distintos (reclamo, fotos, respuesta); se guardan como documentos JSON en MongoDB.
+Velocidad y escalabilidad: Spark divide los datos en particiones y las procesa en paralelo en varios núcleos (o en varias máquinas en un clúster); al crecer los datos basta con agregar núcleos o nodos.
+Veracidad: Spark repite los controles de calidad (vacíos, valores no válidos, repetidos) antes de analizar.
+Tipos de bases NoSQL: documentales (MongoDB: JSON flexible), clave-valor (Redis: sesiones y caché), columnares anchas (Cassandra: escritura masiva) y de grafos (Neo4j: relaciones). Para comentarios con estructura variable conviene el modelo documental.
+@@H 2.4 Tecnologías, estándares y trabajos relacionados
+Tecnologías usadas y criterio de selección: SQL Server 2025 Developer 17.0 (motor de la empresa, gratis para desarrollo, columnstore, roles por columna y backups comprimidos); SSMS 22 y sqlcmd 18 (administración y ejecución reproducible); MongoDB Community 9.0 y mongosh (NoSQL documental gratuito, validación JSON Schema y agregaciones); Apache Spark 3.5.5 con PySpark y Python 3.12 en Jupyter/VS Code (procesamiento en paralelo, DataFrames y SparkSQL); Power BI Desktop 2.160 (dashboard BI gratuito, DAX y conexión directa al DW); Git y GitHub (control de versiones).
+Comparación breve: Power BI permite medidas DAX, KPI con colores condicionales y varias páginas; Excel se usó en el avance pero se reemplazó por Power BI para la entrega final; Tableau Public publica los datos en internet (riesgo de privacidad). Para Big Data, pandas trabaja en un solo núcleo y en memoria, mientras Spark escala a varios núcleos o nodos.
+Estándares considerados: Ley N.° 29733 de Protección de Datos Personales del Perú (seguridad, finalidad, consentimiento) e ISO/IEC 27001:2022 (control de acceso, registro de eventos, copias de respaldo, criptografía). Se detallan en la sección 3.6.
+@@H 3.1 Requerimientos funcionales y no funcionales
+Se definieron 9 requisitos funcionales (RF-01 a RF-09: venta atómica, inventario y alertas, auditoría, ETL, dashboard, roles, respaldos, NoSQL y Big Data) y 6 no funcionales (rendimiento, escalabilidad, calidad, seguridad, disponibilidad y exactitud), cada uno con un criterio de aceptación medible y su prueba. La tabla completa está en el Anexo A.
+[[IMG:diagramas\E-05a_diagrama_er.png|Figura 1. Diagrama entidad-relación extendido de la base DistribuidoraAndina: 11 tablas, llaves primarias (PK), foráneas (FK), cardinalidades 1:N y reglas CHECK/UNIQUE (evidencia E-05).|11]]
+@@H 3.2 Alternativas y decisiones de arquitectura
+Se compararon 12 alternativas en 6 módulos (BI, modelo del DW, almacenamiento, NoSQL, Big Data y ETL) usando criterios con peso. Decisiones: Power BI, esquema estrella (Kimball), índice columnstore, MongoDB y PySpark local, basadas en la evidencia de EXP-01 y EXP-02. La tabla completa con criterios, ventajas, limitaciones y decisión está en el Anexo C.
+@@H 3.3 Arquitectura integrada y flujo de datos
+La figura muestra el recorrido de los datos: las ventas se registran en la base transaccional, donde los procedimientos y triggers las controlan; el ETL las limpia y las pasa al Data Warehouse; Power BI importa el DW y lo muestra a la gerencia. En la franja Big Data, los comentarios de clientes se guardan en MongoDB y Spark procesa las ventas exportadas del DW; ambos resultados se integran al dashboard como archivos CSV.
+[[IMG:diagramas\E-05c_arquitectura.png|Figura 2. Arquitectura integrada de la solución (evidencia E-05). Fuente: elaboración propia.|12]]
+Límites e interfaces: OLTP y DW están en bases separadas del mismo servidor; Power BI se conecta a SQL Server con autenticación de Windows (sin guardar contraseñas); MongoDB escucha solo en localhost:27017; Spark lee y escribe archivos CSV en las carpetas DATOS_FICTICIOS y resultados.
+@@H 3.4.1 Requisitos, usuarios e indicadores
+Se distinguen dos tipos de indicadores. Las medidas describen la situación y no tienen meta. Los KPI comparan el resultado de 2025 con una meta y muestran con un semáforo si se cumplió (verde) o no (rojo).
+[[NT:kpi]]
+@@H 3.4.2 Modelo dimensional y almacén de datos
+Modelo dimensional (esquema estrella) siguiendo los 4 pasos de Kimball: proceso = ventas; grano = 1 producto vendido en 1 venta; dimensiones = tiempo, producto, cliente y sede; hechos = cantidad, precio e importe.
+[[IMG:diagramas\E-05b_esquema_estrella.png|Figura 3. Esquema estrella del Data Warehouse DW_Andina: 1 tabla de hechos y 4 dimensiones (evidencia E-05).|11.5]]
+Modelo físico: FactVentas usa un índice CLUSTERED COLUMNSTORE (582 141 filas en 6,01 MB, frente a 35,2 MB de Venta + DetalleVenta en la base transaccional). Las dimensiones se recargan completas (SCD tipo 1); el historial de cambios queda en AuditoriaLog. El diccionario de datos está en el Anexo B.
+@@H 3.4.3 Procesos ETL/ELT y calidad
+El ETL es el procedimiento almacenado dbo.usp_ETL_CargarDW (script 06). Funciona dentro de una transacción: si algo falla, hace ROLLBACK y anota el error en la bitácora ETL_Log. Pasos: (1) extraer las líneas de venta del OLTP; (2) aplicar 5 reglas de calidad; (3) cargar dimensiones y hechos; (4) reconciliar los totales.
+[[NT:etl]]
+Resultado: se extrajeron 599 808 líneas, se rechazaron 17 667 (ventas anuladas) y se cargaron 582 141 en 11 segundos. La reconciliación dio S/ 180 113 494,64 en ambos lados (diferencia S/ 0,00).
+[[IMG:evidencias\E-06d_etl_ssms.png|Figura 4. Bitácora del ETL y reconciliación OLTP = DW en SSMS (evidencia E-06d).|11]]
+Automatización de procesos de base de datos (obligatorio). Se implementaron 3 procedimientos y 2 triggers (script 03, código comentado en el Anexo D):
+• usp_RegistrarVenta: registra cabecera, detalle y descuenta stock en una sola transacción; si falta stock, deshace todo (ROLLBACK). Protege la integridad: nunca queda una venta a medias.
+• usp_ActualizarInventario: repone o ajusta stock; valida que el producto exista en la sede (TRY-CATCH con mensaje controlado).
+• usp_GenerarAlertasStock: crea alertas cuando el stock baja del mínimo, sin repetir alertas el mismo día.
+• trg_Auditoria_Cliente y trg_Auditoria_Producto: guardan en AuditoriaLog quién hizo el cambio (INSERT, UPDATE o DELETE), cuándo, y cómo estaba el dato antes y después (en JSON).
+[[IMG:evidencias\E-06a_procedimiento_ssms.png|Figura 5. usp_RegistrarVenta: la venta válida se guarda (COMMIT) y la venta sin stock se deshace (ROLLBACK) (evidencia E-06a).|11]]
+[[IMG:evidencias\E-06b_trigger_auditoria_ssms.png|Figura 6. Trigger de auditoría registrando el cambio de precio de un producto con valores antes y después (evidencia E-06b).|11]]
+@@H 3.4.4 OLAP, reportes y dashboards
+Herramienta: Power BI Desktop, proyecto dashboard/powerbi/VENTAS.pbip (también exportado como VENTAS.pbix). Importa las 5 tablas del DW_Andina (582 141 hechos) y los resultados de Spark y MongoDB. Se actualiza con Inicio > Actualizar. Muestra solo 2023-2025: la venta de prueba T-01 (2026, S/ 94,65) se excluye.
+Contenido de la página 1: 4 filtros OLAP (año, región, segmento y temporada), 3 medidas (ventas totales, unidades y precio promedio), 3 KPI del año 2025 con meta y semáforo, tendencia mensual, ventas por región y año, participación por categoría y ventas por sede.
+Criterios de diseño visual: un gráfico por pregunta; ejes desde cero; colores consistentes; verde = cumple y rojo = no cumple; títulos que dicen qué mirar.
+[[IMG:evidencias\E-07_powerbi_ventas.png|Figura 7. Dashboard Power BI: filtros OLAP (1), medidas (2), KPI 2025 con meta y semáforo (3), tendencia mensual (4) y análisis OLAP región x año (5) (evidencia E-07).|12]]
+Interpretación y decisión que apoya cada visualización:
+• Medidas: en 3 años se vendieron S/ 180,1 millones y 7,28 millones de unidades (precio promedio S/ 24,75). Sirven de base para fijar metas.
+• KPI 2025: crecimiento −0,41 % (meta ≥ +5 %, no cumple); cumplimiento de la meta de ventas 94,8 % (meta S/ 63,13 millones, no cumple); precio promedio S/ 24,77 (meta ≥ S/ 24,00, cumple). Resultado: 1 de 3 KPI. Decisión: reforzar las ventas con promociones y nuevos clientes; el precio se mantiene.
+• Tendencia mensual: noviembre y diciembre venden ≈ S/ 10 millones al mes frente a ≈ S/ 4 millones el resto del año. Decisión: comprar y distribuir stock extra desde octubre.
+• Región x año (OLAP con 2 dimensiones): Lima aporta 50,3 %, Arequipa 29,8 % y Trujillo 19,9 %, con ventas planas entre años. Decisión: las metas deben venir de nuevas acciones comerciales, no de la inercia.
+• Ventas por sede y categoría: Lima Norte lidera (S/ 55 millones); las 8 categorías pesan entre 11 % y 14 %, sin dependencia de una sola.
+[[IMG:evidencias\E-07b_powerbi_filtro_trujillo_2024.png|Figura 8. Operación OLAP "dice": filtro año 2024 y región Trujillo (1); las medidas se recalculan a S/ 11,96 millones (2), los KPI muestran a Trujillo frente a la meta (3) y los gráficos solo muestran Trujillo y sus 2 sedes (4 y 5) (evidencia E-07b).|12]]
+@@H 3.5.1 Justificación y requisitos Big Data
+Volumen: el dataset tiene 582 141 líneas en el DW y crece más de 40 % al año; a 8 años serían más de 9 millones. Requisito: procesar al menos 10 000 registros (se procesaron 582 141 y hasta 9 314 256) en menos de 5 segundos.
+Variedad: las opiniones de clientes llegan por WhatsApp, web o vendedor, con texto libre y campos que solo existen a veces (reclamo, fotos, respuesta). Requisito: guardarlas sin cambiar el modelo relacional y consultarlas por cliente y por sede.
+Comparación técnica SQL vs NoSQL para el caso (7 criterios):
+[[NT:nosql]]
+Recomendación: usar una arquitectura híbrida. SQL Server sigue siendo el sistema de registro de ventas, stock y clientes porque necesita transacciones ACID entre varias tablas; MongoDB guarda los comentarios porque su estructura cambia y su volumen crece sin control.
+@@H 3.5.2 Arquitectura y componentes
+Ingesta batch: el DW se exporta a CSV (scripts/exportar_datos.ps1) y Spark lo lee; los comentarios se insertan en MongoDB con insertMany/insertOne. Almacenamiento: archivos CSV (FactVentas.csv de 24 MB) y la base MongoDB andina_nosql. Procesamiento: Spark 3.5.5 en modo local[*] (12 núcleos, 6 GB de memoria) con 12 particiones al agrupar. Consulta y serving: SparkSQL y agregaciones de MongoDB; los resultados se guardan en resultados/spark y resultados/mongodb y Power BI los muestra en la página 2. Seguridad: MongoDB solo acepta conexiones locales y no guarda datos personales.
+Componentes y versiones: Python 3.12.10, PySpark 3.5.5, Java 17 (Temurin 17.0.21), Jupyter y VS Code, MongoDB Server 9.0, mongosh 2.x, MongoDB Compass.
+@@H 3.5.3 Modelo y ciclo de vida de datos
+Modelo documental de MongoDB: base andina_nosql, colección comentarios_clientes. Cada documento tiene campos obligatorios (cliente_id, sede, fecha, calificación de 1 a 5 y comentario), un arreglo de etiquetas y campos opcionales (reclamo, fotos, respuesta). Un validador JSON Schema rechaza documentos sin los campos obligatorios o con calificaciones fuera de 1-5. Índices: cliente_id y sede + fecha.
+Ejemplo de documento: { cliente_id: 30, venta_id: 200001, sede: "ALMACEN LIMA NORTE", canal: "WHATSAPP", calificacion: 2, comentario: "Llego sin una caja de leche…", etiquetas: ["pedido_incompleto"], reclamo: { tipo: "FALTANTE", resuelto: false } }.
+Esquema en Spark: FactVentas (TiempoKey, ProductoKey, ClienteKey, SedeKey, VentaID, Cantidad, PrecioUnitario, Importe) con tipos deducidos al leer; se une con DimProducto, DimTiempo y DimSede. Linaje: OLTP → ETL → DW → CSV → Spark → CSV de resultados → Power BI.
+Calidad y datos incompletos: Spark verificó 0 importes vacíos y 0 cantidades no válidas, y encontró 3 858 líneas con el mismo producto repetido en una venta (0,66 %); son compras separadas y se suman, no se borran. Retención: CSV regenerables desde el DW; comentarios con más de 2 años se eliminan (operación DELETE).
+@@H 3.5.4 Escalabilidad, resiliencia y operación
+Escalabilidad: se midió el mismo cálculo (ventas por región, categoría, año y mes) con 3 volúmenes (×1, ×4 y ×16) y 3 configuraciones (1, 4 y 12 núcleos), con 1 corrida de calentamiento y 5 medidas (EXP-02). Resiliencia: Spark puede recalcular una partición perdida a partir de su origen (linaje); MongoDB admite réplicas (replica set), propuesto para producción. Operación: el notebook se ejecuta completo con un clic y guarda sus resultados. Implementado: modo local en 1 laptop. Propuesto a futuro: clúster de 3 nodos y réplica de MongoDB.
+@@H 3.5.5 Resultados
+[[IMG:evidencias\E-08e_powerbi_bigdata.png|Figura 9. Página 2 del dashboard: resultados de Spark (top 10, estacionalidad y escalabilidad) y satisfacción de clientes desde MongoDB (evidencia E-08e).|12]]
+• Ranking (Spark): el producto 089 (bebidas) lidera con S/ 1,89 millones; el top 10 concentra solo el 10,0 % de las ventas, es decir, no hay dependencia de pocos productos. Decisión: asegurar stock del top 10 en campaña sin descuidar el resto del catálogo.
+• Estacionalidad (Spark): noviembre (16,4 %) y diciembre (17,1 %) suman un tercio de las ventas del año; en campaña se vende 2,51 veces más por mes. Decisión: comprar desde octubre y reforzar el reparto.
+• Tendencia por región (Spark): Lima bajó −1,06 % en 2025, Arequipa subió +0,34 % y Trujillo +0,11 %. Decisión: la caída de Lima explica que no se cumpla el KPI de crecimiento.
+• Satisfacción (MongoDB): Trujillo tiene la peor calificación (La Esperanza 2,40 y Trujillo Centro 2,90 sobre 5) y el 40 % de sus comentarios trae reclamo (demoras y faltantes), frente a 4,05 en Arequipa. Decisión: revisar las rutas de reparto de Trujillo antes de invertir en más ventas allí.
+@@H 3.6 Seguridad, privacidad y riesgos
+Roles y permisos (script 04): se aplicó el principio de mínimo privilegio, es decir, cada persona puede hacer solo lo que su trabajo necesita.
+[[NT:roles]]
+[[IMG:evidencias\E-06c_roles_ssms.png|Figura 10. El rol analista puede ver cliente y segmento, pero se le deniega el email (evidencia E-06c).|11]]
+Auditoría: los triggers registran cada INSERT, UPDATE y DELETE de Cliente y Producto. Secretos: las contraseñas de prueba solo existen en el script de laboratorio y deben cambiarse en producción; Power BI usa autenticación de Windows. Cifrado: SQL Server usa un certificado autofirmado, por eso Power BI se conectó sin cifrado dentro de la misma laptop; en producción se instalará un certificado válido.
+Política de respaldo y recuperación (script 09):
+[[NT:backup]]
+[[IMG:evidencias\E-05_backups_ssms.png|Figura 11. Historial de respaldos completo, diferencial y de log con compresión (evidencia E-05).|11]]
+Procedimiento de recuperación: restaurar el último completo (WITH NORECOVERY), luego el último diferencial (WITH NORECOVERY) y después los backups de log en orden (el último WITH RECOVERY). Se verificó la integridad con RESTORE VERIFYONLY. Objetivos: pérdida máxima de 15 minutos (RPO) y recuperación en menos de 1 hora (RTO).
+Matriz de cumplimiento normativo:
+[[NT:norma]]
+El plan de riesgos (6 riesgos con probabilidad, impacto y mitigación) está en el Anexo G.
+@@H 3.7 Plan de despliegue y aceptación
+Entornos: laptop de laboratorio (Windows 11, SQL Server 2025 Developer, MongoDB 9.0, Spark 3.5, Power BI Desktop) para desarrollo, pruebas y demostración.
+Pasos de despliegue: SQL 01 → 02 → 05 → 03 → 04 → 08 → 06 → 11 → 09 → 07 → 10; luego exportar_datos.ps1; MongoDB 01 → 02 a 05 → 06; notebook PySpark; abrir VENTAS.pbip y actualizar.
+Rollback: cada script de creación borra y vuelve a crear su base o colección, y existe el backup completo verificado.
+Criterios de aceptación: pruebas T-01 a T-13 en estado PASA, reconciliación S/ 0,00, dashboard con KPI y filtros funcionando, E3 ≥ 5 veces más rápido que E1 y Spark ≥ 10 000 registros en menos de 5 s.
+El cronograma con 9 hitos, responsables y ruta crítica está en el Anexo G.
+@@H 4.1 Pregunta experimental, objetivo e hipótesis
+Pregunta 1 (BI): ¿cuánto se reduce el tiempo de respuesta y las páginas leídas al pasar de la base transaccional (E1) a la misma base con índices (E2) y a un Data Warehouse con índice columnar (E3)?
+Pregunta 2 (Big Data): ¿cómo cambia el tiempo de Spark cuando el volumen crece de 0,58 a 9,3 millones de filas y cuando se usan 1, 4 o 12 núcleos?
+Hipótesis H1: E3 responderá Q1-Q3 al menos 5 veces más rápido que E1. H2: E2 mejorará sobre todo la consulta puntual (Q4). H3: con el mayor volumen, usar 4 o más núcleos reducirá el tiempo al menos 30 % frente a 1 núcleo, y el tiempo crecerá menos que el volumen.
+@@H 4.2 Escenario y datasets
+@@H 4.3 Variables, métricas y criterios de aceptación
+@@H 4.4 Entorno, herramientas y reproducibilidad
+Equipo: laptop DESKTOP-4FJH385 con 12 núcleos lógicos, Windows 11 Pro (build 26200). Fechas de ejecución: 15/11/2026 (EXP-01) y 01/12/2026 (EXP-02). Semilla: no se usa azar (HASHBYTES en SQL y fórmulas fijas en MongoDB).
+@@H 4.5 Matriz de escenarios experimentales
+EXP-01 compara E1, E2 y E3. EXP-02 mide la escalabilidad de Spark. EXP-03 analiza la memoria caché (corrida en frío vs. en caliente).
+@@H 4.6 Procedimiento reproducible
+1. Clonar el repositorio (etiqueta v1.0-final) y verificar SQL Server 2025, MongoDB 9.0, Python 3.12, Java 17 y Power BI Desktop.
+2. Ejecutar 01 y 02; ejecutar 05 y comprobar la huella V0 (HuellaVenta = 2115345625 y HuellaDetalle = -1892332103).
+3. Ejecutar 03, 04, 08, 06 y 11 (automatización, seguridad, pruebas, ETL y reconciliación).
+4. Ejecutar 07_experimento.sql: por escenario y consulta, 1 corrida en frío (DBCC DROPCLEANBUFFERS) y 10 en caliente; usp_Medir guarda tiempo, CPU, lecturas y checksum.
+5. Ejecutar exportar_datos.ps1 y luego el notebook spark/analisis_ventas_spark.ipynb con el equipo sin otros programas pesados abiertos (1 calentamiento + 5 medidas por combinación).
+6. Ejecutar los scripts MongoDB 01 a 06.
+7. Abrir dashboard/powerbi/VENTAS.pbip, actualizar y comparar los KPI con la consulta 4 de DEMO_preguntas_profesor.sql.
+@@H 4.7 Riesgos, validez y limitaciones del experimento
+• Caché: se controla con corrida en frío + 10 en caliente (SQL) y calentamiento + datos en memoria (Spark).
+• Variabilidad del equipo: en una primera corrida de EXP-02 Power BI estaba cargando a la vez y los tiempos fueron erráticos (hasta 75 s); se repitió con el equipo libre y se reportan promedio y desviación.
+• Datos simulados: distribución uniforme entre productos; datos reales pueden estar más concentrados.
+• Spark local: los núcleos de una laptop comparten memoria y disco; en un clúster real la mejora sería distinta. Copiar el dataset (×4, ×16) mantiene la misma distribución.
+• Equivalencia: los 3 escenarios SQL devuelven exactamente el mismo resultado (checksum idéntico) y los KPI de Power BI coinciden con la consulta SQL.
+@@H 5.1 Estructura y versión del repositorio
+Repositorio público: https://github.com/coco6213/exp-base-de-datos-avanzado (rama main; etiqueta final v1.0-final; el hash del commit final se indica en el README).
+Estructura de carpetas:
+• sql/ – scripts 01 a 11 en orden de ejecución y sql/demo/ con las consultas de la demostración.
+• mongodb/ – scripts 01 a 06 (colección, CRUD y resumen para el dashboard).
+• spark/ – notebook analisis_ventas_spark.ipynb.
+• dashboard/ – proyecto Power BI (powerbi/VENTAS.pbip) y archivo VENTAS.pbix.
+• DATOS_FICTICIOS/ – datos inventados exportados (OLTP, DW, experimento y resultados).
+• resultados/ – salidas de scripts, logs y resultados de Spark y MongoDB.
+• scripts/ – automatización (exportación, dashboard, notebook, capturas).
+• diagramas/, evidencias/ e informe/.
+Dependencias: SQL Server 2025, sqlcmd 18, MongoDB 9.0 + mongosh, Python 3.12 + pyspark 3.5.5 + pandas 2.2 + matplotlib, Java 17, Power BI Desktop. El README.md explica cómo reproducir todo.
+@@H 5.2 Implementación de la solución BI
+Componentes y script: base OLTP (01), datos (02), automatización (03), seguridad (04), validación (05), ETL y DW (06), experimento (07), pruebas (08), respaldos (09), vista (10), reconciliación (11) y dashboard Power BI (crear_dashboard_powerbi.py). Fragmentos clave:
+CODE: WHERE v.Estado = 'EMITIDA' AND d.Cantidad > 0 AND d.Subtotal > 0   -- ETL: excluye anuladas y valores no válidos
+CODE: CREATE CLUSTERED COLUMNSTORE INDEX CCI_FactVentas ON dbo.FactVentas;   -- guarda la tabla por columnas y comprimida
+CODE: KPI Crecimiento = DIVIDE([Ventas 2025], [Ventas 2024]) - 1   -- medida DAX del KPI 1 en Power BI
+Las capturas de ejecución están en las figuras 4 a 8 y 10 a 11.
+@@H 5.3 Implementación de la solución Big Data
+MongoDB (scripts mongodb/01 a 06, ejecutados con mongosh): 01 crea la colección con validador e inserta 600 documentos; 02 a 05 hacen las 4 operaciones CRUD; 06 resume la satisfacción por sede en CSV para Power BI.
+CODE: col.updateOne({ cliente_id: 30, venta_id: 200001 }, { $set: { 'reclamo.resuelto': true, respuesta: {...} } })   // UPDATE
+[[IMG:evidencias\E-08a_mongodb_create_read.png|Figura 12. MongoDB: CREATE inserta el reclamo del cliente 30 y READ lo consulta junto con la satisfacción por sede (evidencia E-08a).|11.5]]
+[[IMG:evidencias\E-08b_mongodb_update_delete.png|Figura 13. MongoDB: UPDATE marca el reclamo como resuelto y agrega la respuesta; DELETE lo elimina (600 documentos al final) (evidencia E-08b).|11.5]]
+PySpark (spark/analisis_ventas_spark.ipynb): crea la sesión local[*], lee los CSV como DataFrames, valida la calidad, une hechos y dimensiones, calcula el ranking con funciones de ventana, la estacionalidad y la tendencia con SparkSQL y mide la escalabilidad.
+CODE: ranking = ventas.groupBy('Nombre','Categoria').agg(F.sum('Importe')).withColumn('Puesto', F.dense_rank().over(Window.orderBy(F.desc('Ventas_S'))))
+CODE: spark.sql("SELECT Mes, SUM(Importe)/COUNT(DISTINCT Anio) AS VentaPromedioMes FROM ventas GROUP BY Mes")
+[[IMG:evidencias\E-08c_spark_notebook.png|Figura 14. Notebook PySpark en VS Code: ranking de productos con DataFrames y función de ventana (1-2) y estacionalidad con SparkSQL (3-4) (evidencia E-08c).|10.5]]
+@@H 5.4 Calidad, seguridad y pruebas
+Se ejecutaron 13 pruebas (T-01 a T-13) relacionadas con los requisitos: transacción y ROLLBACK, alertas, auditoría, roles, ETL, dashboard, respaldos, CRUD de MongoDB, notebook Spark y exactitud de los KPI. Las 13 resultaron PASA. La tabla completa con entrada, resultado esperado, resultado y evidencia está en el Anexo F.
+@@H 5.5 Registro de retroalimentación y mejoras
+@@H 5.6 Contribuciones individuales
+Distribución acordada por el equipo; cada integrante debe poder explicar cualquier componente en la sustentación.
+@@H 5.7 Declaración de uso responsable de inteligencia artificial
+@@H 6.1 Validación del dataset original y procesado
+"Original" es la base transaccional (OLTP) y "procesado" es el Data Warehouse luego del ETL (que también es la entrada de Spark).
+@@H 6.2 Registro de ejecuciones
+@@H 6.3 Tabla consolidada de resultados
+EXP-01: 10 corridas en caliente por consulta (promedio ± desviación estándar). EXP-02: 5 corridas por combinación. No se descartaron corridas; la primera corrida de EXP-02 se reemplazó por estar el equipo ocupado (ver 4.7).
+Resumen EXP-01: E3 respondió Q1-Q3 en 25-48 ms frente a 266-457 ms de E1 (9,5 a 11,5 veces más rápido) y leyó 92 % a 95 % menos páginas; la tabla completa por consulta (tiempo, CPU, páginas y throughput) está en el Anexo E.
+Escalabilidad de Spark (EXP-02):
+[[NT:spark]]
+@@H 6.4 Visualizaciones y dashboards
+[[IMG:evidencias\E-09b_grafico_tiempos.png|Figura 15. EXP-01: tiempo promedio por consulta y escenario (ms). Fuente: elaboración propia a partir de RUN-03 (evidencia E-09b).|11.5]]
+Decisión que permite: usar el Data Warehouse (barras azules) para todos los reportes; la base transaccional queda para registrar ventas.
+[[IMG:resultados\spark\spark_graficos.png|Figura 16. EXP-02 y resultados Spark: top 10 productos, venta promedio por mes y tiempo vs volumen con 1, 4 y 12 núcleos. Fuente: notebook PySpark (evidencia E-08d).|12]]
+Decisión que permite: con más de 2 millones de filas conviene procesar en paralelo (4 núcleos); con pocos datos basta 1 núcleo. Las capturas del dashboard están en las figuras 7 a 9.
+@@H 6.5 Análisis e interpretación técnica
+H1 se cumple: E3 fue 10,5 veces (Q1), 11,5 veces (Q2) y 9,5 veces (Q3) más rápido que E1, por encima de la meta de 5 veces.
+H2 se cumple: los índices de E2 hicieron la búsqueda de un cliente (Q4) 105 veces más rápida, pero en las consultas analíticas casi no cambiaron (Q2 y Q3 ≈ 1,0 vez).
+H3 se cumple en volumen grande: con 9,3 millones de filas, 4 núcleos tardaron 1 755 ms frente a 2 942 ms con 1 núcleo (−40 %, 1,7 veces); con 2,3 millones la mejora fue 1,8 veces. El volumen creció 16 veces pero el tiempo solo 5,1 veces (1 núcleo) y 2,6 veces (4 núcleos): Spark escala mejor que de forma lineal.
+Patrón y anomalía: con 0,58 millones de filas, 1 núcleo fue el más rápido (574 ms frente a 665 ms con 4) porque repartir el trabajo entre núcleos cuesta más que el cálculo. Pasar de 4 a 12 núcleos no mejoró (1 789 ms) porque los núcleos comparten la misma memoria y disco de la laptop: el cuello de botella deja de ser el CPU. En SQL, E3 en frío fue más lento en Q1 (1 192 ms) porque debe cargar los segmentos columnares a memoria.
+Compromisos de ingeniería: el DW agrega un ETL de 11 s y datos actualizados por lotes; a cambio, los reportes son 10 veces más rápidos. Spark agrega Java, Python y un notebook (más complejidad) y solo conviene cuando el volumen supera ≈ 2 millones de filas. MongoDB no tiene llaves foráneas: la coherencia del cliente_id depende de la aplicación.
+Límites de inferencia: los resultados valen para esta laptop y este dataset; no permiten asegurar el mismo factor en un clúster real ni con muchos usuarios a la vez. Los datos de satisfacción son simulados: muestran cómo se tomaría la decisión, no la situación real de Trujillo.
+@@H 6.6 Verificación de funcionalidad y completitud
+@@H 7.1 Matriz objetivo-resultado-conclusión-recomendación
+@@H 7.2 Conclusiones técnicas
+C1. El Data Warehouse con índice columnar es la arquitectura adecuada para los reportes: redujo el tiempo de las consultas analíticas entre 89,5 % y 91,3 % y las páginas leídas entre 92 % y 95 % frente a la base actual (figura 15); agregar índices al OLTP no resolvió los reportes (≈ 0 % de mejora en Q2-Q3).
+C2. La automatización y la seguridad cumplen los requisitos y la normativa: las 13 pruebas pasaron, incluyendo el ROLLBACK de una venta sin stock, la auditoría con valores antes/después, el bloqueo del email al analista y los 3 tipos de backup verificados; la matriz cumple 5 de 7 controles y deja 2 parciales con acción definida.
+C3. El ETL con 5 reglas y la reconciliación garantizan información confiable: se excluyeron 17 667 líneas anuladas y el DW cuadró al céntimo con el origen (diferencia S/ 0,00); los KPI de Power BI coinciden con la consulta SQL.
+C4. MongoDB complementa a SQL Server para datos no estructurados: guardó 600 comentarios con campos variables y las 4 operaciones CRUD funcionaron; reveló que Trujillo tiene 2,65 de satisfacción y 40 % de reclamos frente a 4,05 en Arequipa, información que no existía en el sistema relacional.
+C5. Spark escala con el volumen: procesó 9,3 millones de filas en 1,75 s con 4 núcleos (1,7 veces más rápido que con 1) y su tiempo creció 2,6 veces cuando el volumen creció 16 veces; con menos de 1 millón de filas el paralelismo no aporta.
+C6. El dashboard integrado convierte los datos en decisiones: las ventas están estancadas (−0,41 %, 1 de 3 KPI), la campaña Nov-Dic vende 2,5 veces más por mes y Lima explica la caída (−1,06 %). Frente a la situación inicial, la información pasa de llegar con 30 días de retraso a estar disponible al día siguiente (beneficio 1) y los reportes responden en 25-48 ms en lugar de 266-457 ms (beneficio 2).
+@@H 7.3 Recomendaciones
+R1 (prioridad alta): programar con SQL Server Agent el ETL diario (01:00) y la actualización del dashboard; impacto: datos de 1 día de antigüedad en lugar de 30 días.
+R2 (prioridad alta): programar los respaldos (completo semanal, diferencial diario y log cada 15 minutos) y probar una restauración completa cada mes; impacto: pérdida máxima de 15 minutos de datos.
+R3 (prioridad alta, negocio): revisar las rutas de reparto de Trujillo y medir la satisfacción cada mes en MongoDB; meta: subir de 2,65 a 3,5 en 6 meses.
+R4 (prioridad media): pasar el ETL a carga incremental y guardar el dataset de Spark en formato Parquet particionado por año cuando supere 2 millones de filas; usar 4 núcleos (no 12) en la laptop actual y un clúster cuando supere 50 millones.
+R5 (prioridad media): instalar un certificado válido en SQL Server para cifrar todas las conexiones y activar la réplica (replica set) de MongoDB.
+@@H 8.1 Tratamiento ético, legal y seguro de los datos
+Privacidad y minimización: todos los datos son ficticios; los datos personales (RUC, email, teléfono) solo existen en la base transaccional y el analista no puede verlos; el DW, MongoDB y Spark trabajan sin ellos. Consentimiento: con datos reales, los clientes deberían aceptar que sus comentarios se guarden y se usen para mejorar el servicio (Ley 29733). Seguridad: roles, auditoría, respaldos verificados y MongoDB solo accesible desde el servidor. Retención: respaldos 30 días; comentarios 2 años. Sesgos: se detectó y corrigió un sesgo del generador (región-segmento). Explicabilidad: cada KPI muestra su fórmula y su meta.
+@@H 8.2 Impactos de las soluciones
+Organizacional: la gerencia decide con datos del día y no del mes anterior; atención al cliente ve los reclamos por sede. Económico: costo de licencias S/ 0 y menor riesgo de multas por la Ley 29733. Social: los clientes de Trujillo podrían recibir un mejor servicio si se corrigen las rutas. Ambiental: comprar según la estacionalidad reduce productos vencidos y viajes de reparto innecesarios. Riesgos: interpretar una correlación como causa (por ejemplo, culpar a una sede solo por sus ventas) o usar la satisfacción para sancionar a repartidores sin revisar el contexto; por eso cada decisión debe validarla una persona.
+@@H 8.3 Compromiso profesional
+El equipo se compromete a no manipular datos para mejorar resultados, a reportar también los resultados negativos (como la corrida errática de Spark y el KPI de crecimiento no cumplido), a mantener el proyecto reproducible en el repositorio y a reconocer sus límites: los resultados provienen de datos simulados y de una sola laptop, y no deben presentarse como resultados de una empresa real.
+@@S Incluya todas las fuentes citadas con formato APA vigente.
+Abadi, D. J., Madden, S. R., & Hachem, N. (2008). Column-stores vs. row-stores: How different are they really? En Proceedings of the 2008 ACM SIGMOD International Conference on Management of Data (pp. 967-980). ACM. https://doi.org/10.1145/1376616.1376712
+@@S <<Agregar referencias del proyecto>>
+Apache Software Foundation. (2024). Apache Spark documentation. https://spark.apache.org/docs/latest/
+Chaudhuri, S., & Dayal, U. (1997). An overview of data warehousing and OLAP technology. ACM SIGMOD Record, 26(1), 65-74. https://doi.org/10.1145/248603.248616
+Congreso de la República del Perú. (2011). Ley N.° 29733, Ley de Protección de Datos Personales. Diario Oficial El Peruano.
+Gómez, M., & Macías, M. (2015). Introducción a Apache Spark: para empezar a programar el big data. Editorial UOC.
+International Organization for Standardization. (2022). ISO/IEC 27001:2022 Information security, cybersecurity and privacy protection — Information security management systems — Requirements. ISO.
+Kimball, R., & Ross, M. (2013). The data warehouse toolkit: The definitive guide to dimensional modeling (3.ª ed.). Wiley.
+Larson, P.-Å., Clinciu, C., Hanson, E. N., Oks, A., Price, S. L., Rangarajan, S., Surna, A., & Zhou, Q. (2011). SQL Server column store indexes. En Proceedings of the 2011 ACM SIGMOD International Conference on Management of Data (pp. 1177-1184). ACM. https://doi.org/10.1145/1989323.1989448
+Medina Serrano, S. (2015). SQL Server 2014: soluciones prácticas de administración. Alfaomega.
+Microsoft. (2024). SQL Server technical documentation. Microsoft Learn. https://learn.microsoft.com/es-es/sql/sql-server/
+Microsoft. (2025). Índices de almacén de columnas: información general. Microsoft Learn. https://learn.microsoft.com/es-es/sql/relational-databases/indexes/columnstore-indexes-overview
+Ortega Candel, J. M. (2023). Big data, machine learning y data science en Python. RC Libros.
+Sarasa Cabezuelo, A. (2016). Introducción a las bases de datos NoSQL usando MongoDB. Universidad Complutense de Madrid.
+Zaharia, M., Xin, R. S., Wendell, P., Das, T., Armbrust, M., Dave, A., Meng, X., Rosen, J., Venkataraman, S., Franklin, M. J., Ghodsi, A., Gonzalez, J., Shenker, S., & Stoica, I. (2016). Apache Spark: A unified engine for big data processing. Communications of the ACM, 59(11), 56-65. https://doi.org/10.1145/2934664
+@@S Actualice el índice automático después
+@@S Complete el manifiesto. Cada evidencia debe existir
+Todas las rutas son relativas a la carpeta raíz del repositorio (versión v1.0-final, 01/12/2026).
+
+@@NT mapa
+COMPONENTE DEL DESAFÍO|DÓNDE ESTÁ EN ESTE INFORME|EVIDENCIA
+[1.1] Arquitectura de datos y requerimientos|1.1-1.6, 3.1 (diagrama ER, figura 1) y 3.3|E-05
+[1.2] Procedimientos almacenados y triggers|3.4.3 (figuras 5 y 6) y Anexo D|E-06a, E-06b
+[1.3] Seguridad, roles y respaldo|3.6 (roles, política, matriz normativa)|E-05, E-06c
+[1.4] Componente NoSQL (MongoDB)|3.5.1 (comparativa), 3.5.3 y 5.3 (figuras 12 y 13)|E-08a, E-08b
+[1.5] Data Warehouse y ETL|3.4.2 y 3.4.3 (figuras 3 y 4)|E-06d
+[1.6] Dashboard BI y OLAP|3.4.4 y 3.5.5 (figuras 7 a 9)|E-07, E-07b, E-08e
+[1.7] Big Data con Spark y conclusiones|3.5, 5.3, 6.3-6.5 y capítulo VII|E-08c, E-08d
+
+@@NT req
+CÓDIGO|REQUISITO|CRITERIO DE ACEPTACIÓN (MEDIBLE)|PRUEBA
+RF-01|Registrar una venta completa (cabecera, detalle y stock) de forma atómica|La venta se guarda completa o no se guarda; 0 ventas parciales|T-01, T-02
+RF-02|Mantener el inventario y alertar stock bajo|Alerta cuando Stock < StockMinimo; error controlado si la sede no existe|T-03
+RF-03|Auditar cambios en datos sensibles|100 % de INSERT/UPDATE/DELETE registrados con usuario, fecha, antes y después|T-04, T-05
+RF-04|Cargar el DW con datos limpios (ETL)|5 reglas aplicadas; reconciliación con diferencia S/ 0,00|T-08
+RF-05|Mostrar KPI y OLAP en un dashboard|≥ 4 visualizaciones, 3 KPI con meta, filtros por año, región, segmento y temporada|T-09
+RF-06|Controlar el acceso por rol|Analista sin Email/Teléfono/RUC; operativo sin DELETE|T-06, T-07
+RF-07|Respaldar y verificar la base|Backup completo, diferencial y log con VERIFYONLY válido|T-10
+RF-08|Guardar y gestionar comentarios no estructurados|Colección MongoDB con validador y las 4 operaciones CRUD funcionando|T-11
+RF-09|Analizar ventas con Big Data|Notebook PySpark con ≥ 10 000 registros, DataFrames, SparkSQL y ≥ 2 resultados|T-12
+RNF-01|Rendimiento de reportes|Q1-Q3 en el DW ≥ 5 veces más rápidas que en el OLTP y < 100 ms|EXP-01
+RNF-02|Escalabilidad Big Data|9 millones de filas en < 5 s; ≥ 30 % menos tiempo con 4 núcleos que con 1|EXP-02
+RNF-03|Calidad de datos|0 duplicados de RUC, 0 huérfanos, 0 importes vacíos|V2-V13, T-12
+RNF-04|Seguridad y privacidad|DW, MongoDB y Spark sin datos personales; mínimo privilegio|T-06, revisión
+RNF-05|Disponibilidad|RPO ≤ 15 min; RTO ≤ 1 h|T-10
+RNF-06|Exactitud del dashboard|KPI de Power BI = consulta SQL (diferencia 0)|T-13
+
+@@NT kpi
+TIPO|PREGUNTA DE NEGOCIO|USUARIO / DECISIÓN|FÓRMULA|FUENTE|META Y RESULTADO 2025
+KPI 1|¿Crecemos o no?|Gerencia / estrategia|Ventas 2025 / Ventas 2024 − 1|FactVentas + DimTiempo|Meta ≥ +5 % · Real −0,41 % · ✖ No cumple
+KPI 2|¿Cumplimos la meta de ventas?|Gerencia / metas|Ventas 2025 / (Ventas 2024 × 1,05)|FactVentas + DimTiempo|Meta 100 % (S/ 63,13 M) · Real 94,8 % · ✖ No cumple
+KPI 3|¿A qué precio vendemos?|Comercial / precios|SUM(Importe) / SUM(Cantidad) de 2025|FactVentas|Meta ≥ S/ 24,00 · Real S/ 24,77 · ✔ Cumple
+Medida|¿Cuánto vendemos?|Gerencia / contexto|SUM(Importe)|FactVentas|Sin meta: S/ 180,1 M (2023-2025)
+Medida|¿Qué productos impulsar?|Comercial / promociones|Ranking top 10 (Spark)|FactVentas + DimProducto|Sin meta: top 10 = 10 % de ventas
+Medida|¿Cuándo hay más demanda?|Logística / campaña|Venta promedio por mes (Spark)|DimTiempo|Sin meta: campaña = 2,5 veces
+Medida|¿Están satisfechos los clientes?|Atención al cliente / rutas|Promedio de calificación por sede|MongoDB|Sin meta aún (propuesta ≥ 3,5)
+
+@@NT dicc
+TABLA|TIPO|LLAVE|CAMPOS PRINCIPALES|FILAS
+FactVentas|Hechos|FK a las 4 dimensiones|VentaID, Cantidad, PrecioUnitario, Importe|582 141
+DimTiempo|Dimensión|TiempoKey (AAAAMMDD)|Fecha, Anio, Trimestre, Mes, NombreMes, EsCampana|1 461
+DimProducto|Dimensión|ProductoKey (sustituta)|ProductoID, Nombre, Categoria, PrecioLista|200
+DimCliente|Dimensión|ClienteKey (sustituta)|ClienteID, RazonSocial, Segmento, Region, TieneEmail|5 000
+DimSede|Dimensión|SedeKey (sustituta)|SedeID, Sede, Region|6
+
+@@NT etl
+REGLA|QUÉ HACE (EN SIMPLE)|ANTES|DESPUÉS
+R1 Estandarizar nombres|Quita espacios y pasa a MAYÚSCULAS|8 productos con nombre sucio|0
+R2 Excluir anuladas|No carga ventas anuladas|5 893 ventas (17 667 líneas)|0 en el DW
+R3 Atributos de tiempo|Calcula año, trimestre, mes y campaña|Solo fecha y hora|7 atributos en DimTiempo
+R4 Minimizar datos personales|No copia RUC, email ni teléfono; crea TieneEmail|Datos personales en OLTP|0 en el DW
+R5 Validar valores|Rechaza cantidades o importes ≤ 0|0 casos|0 casos (control activo)
+
+@@NT nosql
+CRITERIO|SQL SERVER (RELACIONAL)|MONGODB (NoSQL DOCUMENTAL)|¿QUÉ CONVIENE EN ANDINA?
+Esquema|Fijo: todas las filas tienen las mismas columnas; cambiarlo exige ALTER TABLE|Flexible: cada documento puede tener campos distintos (fotos, reclamo, respuesta)|Ventas y stock → SQL; comentarios → MongoDB
+Consistencia|ACID completa entre varias tablas (COMMIT/ROLLBACK en usp_RegistrarVenta)|ACID por documento; transacciones multi-documento más costosas|Dinero y stock → SQL
+Escalabilidad|Vertical (servidor más grande); repartir en varios servidores es complejo|Horizontal (sharding): reparte documentos en varios servidores|Comentarios que crecen sin control → MongoDB
+Rendimiento|Muy rápido en uniones y sumas con columnstore (DW 25-48 ms)|Muy rápido para leer o guardar un documento completo sin uniones|Reportes → DW; historial de un cliente → MongoDB
+Integridad|Llaves foráneas y CHECK impiden datos huérfanos|Sin llaves foráneas; se usó validador JSON Schema|Datos maestros → SQL
+Consultas y BI|SQL estándar, conectado directo a Power BI|API JSON (find, aggregate); se exporta un resumen a Power BI|Ambos, integrados en el dashboard
+Casos de uso|Transacciones, contabilidad, inventario, DW|Comentarios, catálogos variables, eventos, rutas, logs|Arquitectura híbrida
+
+@@NT roles
+ROL|USUARIO|PUEDE|NO PUEDE
+rol_administrador|usr_admin|Control total de la base (CONTROL DATABASE)|—
+rol_analista|usr_analista|Leer ventas, productos, inventario y cliente (ID, razón social, segmento, región)|Ver Email, Teléfono, RUC y AuditoriaLog (DENY)
+rol_operativo|usr_operativo|Ejecutar los 3 procedimientos y leer productos|Leer o modificar tablas directamente; borrar (DENY DELETE)
+
+@@NT backup
+TIPO|QUÉ GUARDA|PERIODICIDAD|RESPONSABLE|TAMAÑO (PRUEBA)
+Completo|Toda la base|Domingo 01:00|Administrador de BD (Gutierrez)|43,08 MB → 13,55 MB comprimido
+Diferencial|Lo que cambió desde el último completo|Diario 01:00 (lun-sáb)|Administrador de BD|2,08 MB → 0,12 MB
+Log de transacciones|Cada transacción|Cada 15 minutos|Administrador de BD|0,08 MB → 0,03 MB
+Retención|Copias de 30 días; copia mensual fuera del servidor|Mensual|Jefe de TI (Diego Paredes)|—
+
+@@NT norma
+ESTÁNDAR|REQUISITO|CONTROL IMPLEMENTADO|ESTADO
+Ley N.° 29733 (Perú)|Seguridad del tratamiento de datos personales|Roles, DENY por columna, auditoría|Cumple
+Ley N.° 29733 (Perú)|Minimización / finalidad|DW, MongoDB y Spark sin RUC, email ni teléfono|Cumple
+Ley N.° 29733 (Perú)|Consentimiento del titular|Datos simulados; formulario de consentimiento pendiente para datos reales|Parcial
+ISO/IEC 27001:2022 – A.5.15 / A.8.3|Control de acceso|3 roles con mínimo privilegio; MongoDB solo local|Cumple
+ISO/IEC 27001:2022 – A.8.15|Registro de eventos (logging)|Triggers, AuditoriaLog y ETL_Log|Cumple
+ISO/IEC 27001:2022 – A.8.13|Copias de respaldo|Completo, diferencial y log verificados|Cumple
+ISO/IEC 27001:2022 – A.8.24|Uso de criptografía|Certificado autofirmado; conexión local sin cifrar; TDE no aplicado|Parcial
+
+@@NT riesgos
+RIESGO|PROBABILIDAD|IMPACTO|MITIGACIÓN Y RESULTADO
+R1 Python/Spark/MongoDB no instalados|Alta|Alto|Instalados en la semana 15 (Python 3.12, Java 17, PySpark, MongoDB 9.0); se usó la contingencia de H6
+R2 Dataset simulado con sesgos|Media|Medio|13 validaciones; sesgo región-segmento corregido (5.5)
+R3 Mediciones variables por equipo ocupado|Media|Medio|Calentamiento, repeticiones y desviación; EXP-02 repetido con el equipo libre
+R4 Exposición de datos personales|Baja|Alto|DENY por columna; DW, MongoDB y Spark sin datos personales
+R5 Spark 3.5 incompatible con Python 3.12 y Java 26|Media|Medio|Se usó Java 17 y se agregó setuptools; documentado en 4.4
+R6 Conexión Power BI – SQL Server sin certificado válido|Media|Bajo|Conexión local sin cifrar; recomendación R5
+
+@@NT crono
+HITO|ENTREGABLE|RESPONSABLE|FECHAS|DURACIÓN|ESTADO
+H1*|Análisis del caso, requerimientos y diagrama ER|Channel Oblea|09/11 – 13/11/2026|5 días|Completado
+H2*|Base OLTP, dataset simulado y validación|Jean Pool Vasquez|12/11 – 15/11/2026|4 días|Completado
+H3|Procedimientos, triggers, roles y respaldos|Luiz Gutierrez|13/11 – 15/11/2026|3 días|Completado
+H4*|ETL, Data Warehouse y experimento BI (avance S6)|David Domingues|14/11 – 16/11/2026|3 días|Completado
+H5|Componente NoSQL MongoDB (CRUD + comparativa)|Luiz Gutierrez|23/11 – 01/12/2026 (+2 días de contingencia)|7 días|Completado
+H6*|Big Data con PySpark y escalabilidad|David Domingues|24/11 – 01/12/2026 (+3 días de contingencia)|8 días|Completado
+H7*|Dashboard Power BI e integración Spark/MongoDB|Jean Pool Vasquez|28/11 – 01/12/2026|4 días|Completado
+H8*|Informe final e Informe de Medición|Channel Oblea|01/12 – 05/12/2026|5 días|En curso
+H9*|Sustentación final (semana 16)|Todos|Semana 16|1 día|Pendiente
+
+@@NT resultados
+ESCENARIO|CONSULTA|TIEMPO PROM. (ms)|THROUGHPUT (cons/s)|CPU PROM. (ms)|PÁGINAS LEÍDAS|MEJORA vs E1
+E1 OLTP base|Q1 región x mes|266,1 ± 11,1|3,8|989|4 818|—
+E2 OLTP + índices|Q1|196,0 ± 6,6|5,1|716|2 498|1,4 x
+E3 DW columnstore|Q1|25,4 ± 5,7|39,3|25|296|10,5 x
+E1 OLTP base|Q2 top 10 productos|329,6 ± 28,4|3,0|1 514|4 720|—
+E2 OLTP + índices|Q2|326,5 ± 10,9|3,1|1 563|2 942|1,0 x
+E3 DW columnstore|Q2|28,7 ± 4,1|34,8|28|240|11,5 x
+E1 OLTP base|Q3 categoría x año|457,4 ± 64,0|2,2|1 871|4 779|—
+E2 OLTP + índices|Q3|449,8 ± 11,6|2,2|1 961|3 001|1,0 x
+E3 DW columnstore|Q3|47,9 ± 5,5|20,9|46|369|9,5 x
+E1 OLTP base|Q4 cliente puntual|50,9 ± 4,1|19,6|80|4 644|—
+E2 OLTP + índices|Q4|0,5 ± 1,0|> 1 000|0|43|105 x
+E3 DW columnstore|Q4|6,6 ± 2,3|151|6|623|7,7 x
+
+@@NT spark
+VOLUMEN|FILAS|1 NÚCLEO (ms)|4 NÚCLEOS (ms)|12 NÚCLEOS (ms)|MEJORA 4 vs 1|FILAS POR SEGUNDO (mejor)
+×1|582 141|574 ± 131|665 ± 158|768 ± 162|0,9 x (no conviene)|1,0 millones/s
+×4|2 328 564|1 308 ± 104|716 ± 171|835 ± 161|1,8 x|3,3 millones/s
+×16|9 314 256|2 942 ± 350|1 755 ± 180|1 789 ± 317|1,7 x|5,3 millones/s
+
+@@T 5
+Gerente general|Saber si la empresa crece y fijar metas anuales|KPI de crecimiento y cumplimiento de meta visibles con semáforo (3 KPI con meta)|E-07
+Gerente comercial|Decidir promociones y metas por región|Top 10 productos y ventas región x año filtrables en < 1 s|E-07, E-08e
+Jefe de logística|Preparar stock para la campaña y evitar quiebres|Alertas de stock automáticas (T-03) y estacionalidad visible|E-06a, E-08d
+Jefe de TI (Diego Paredes)|Cumplir la Ley 29733 y asegurar la base|100 % de cambios auditados; 3 roles; backups verificados|E-05, E-06b, E-06c
+Atención al cliente|Resolver reclamos y mejorar el servicio por sede|Reclamos registrados en MongoDB y satisfacción por sede en el dashboard|E-08a, E-08b
+
+@@T 6
+Power BI Desktop|BI. Visualización 30 %, costo 25 %, facilidad 25 %, seguridad 20 %|Gratis, DAX, KPI con color condicional, varias páginas, conexión al DW|Publicar en la web requiere licencia Pro|Seleccionada (entrega final)
+Excel 365|BI (mismos criterios)|Conocido por gerentes; usado en el avance|Menos opciones de KPI y diseño|Reemplazada
+Esquema estrella (Kimball)|Modelo DW. Rendimiento 30 %, facilidad 25 %, mantenibilidad 25 %, costo 20 %|Pocas uniones, rápido y fácil de entender|Algo de redundancia|Seleccionada
+Copo de nieve / Inmon|Modelo DW (mismos criterios)|Menos redundancia; visión corporativa|Más uniones y más tiempo de diseño|Descartadas
+Columnstore en FactVentas|Almacenamiento. Rendimiento 40 %, espacio 30 %, mantenimiento 30 %|E3: 9,5 a 11,5 veces más rápido; 6 MB vs 35 MB|Inserción fila a fila más costosa|Seleccionada (EXP-01)
+Índices rowstore en el OLTP|Almacenamiento (mismos criterios)|Q4 105 veces más rápida|Q2-Q3 sin mejora; 2,3 veces más espacio|Solo para consultas operativas
+MongoDB (documental)|NoSQL. Flexibilidad 35 %, facilidad 25 %, costo 20 %, escalabilidad 20 %|JSON flexible, agregaciones, validador, gratis|Sin llaves foráneas|Seleccionada
+Columna JSON en SQL Server|NoSQL (mismos criterios)|Sin instalar otro motor|Consultas JSON más lentas; no escala horizontal|Descartada
+Cassandra|NoSQL (mismos criterios)|Escritura masiva distribuida|Más compleja; pensada para clúster|Descartada
+PySpark local[*]|Big Data. Escalabilidad 35 %, costo 25 %, facilidad 20 %, integración 20 %|Paralelo en 12 núcleos; mismo código sirve en clúster|Requiere Java; sobrecosto con pocos datos|Seleccionada
+pandas|Big Data (mismos criterios)|Simple y rápido con poco volumen|Un núcleo; se limita a la memoria|Descartada para volumen creciente
+Databricks / clúster en la nube|Big Data (mismos criterios)|Escala a muchos nodos|Costo mensual; datos fuera de la empresa|Propuesta a futuro
+
+@@T 8
+Original (OLTP)|02_generar_datos.sql v2, 15/11/2026; datos ficticios|200 001 ventas, 599 808 líneas, 5 000 clientes, 200 productos (≈ 43 MB)|13 validaciones PASA; RUC/email/teléfono = datos personales|Fuente del ETL y escenarios E1-E2|E-01
+Procesado (DW / CSV)|DW_Andina tras usp_ETL_CargarDW; exportado a FactVentas.csv|582 141 hechos + 4 dimensiones (6,01 MB columnstore; CSV 24 MB)|5 reglas; 0 datos personales; reconciliación S/ 0,00|Power BI, escenario E3 y entrada de Spark|E-02
+NoSQL (MongoDB)|01_crear_coleccion.js, fórmulas fijas|600 documentos JSON (6 sedes × 100)|Validador JSON Schema; sin datos personales|Satisfacción por sede (BI)|E-08a
+Escalado (Spark)|FactVentas.csv copiado ×4 y ×16 en memoria|2 328 564 y 9 314 256 filas|Misma distribución que el original|EXP-02|E-08d
+
+@@T 9
+Independiente|Escenario SQL (E1, E2, E3); volumen (×1, ×4, ×16) y núcleos (1, 4, 12) en Spark|Configuración|Scripts 07 y notebook cambian un factor a la vez|3 niveles por factor
+Dependiente|Tiempo de respuesta, páginas leídas y filas por segundo|ms; lecturas de 8 KB; filas/s|sys.dm_exec_requests (SQL); time.perf_counter (Spark)|E3 ≥ 5x más rápido; Spark −30 % con 4 núcleos en ×16
+Control|Dataset, consultas, equipo, caché y repeticiones|Misma huella V0; 10 repeticiones (SQL) y 5 (Spark)|Checksum idéntico; datos en memoria antes de medir|Desviación < 20 % del promedio
+Negocio|Exactitud de la información|Diferencia OLTP − DW y Power BI − SQL (S/)|Reconciliación T-08 y T-13|S/ 0,00
+
+@@T 10
+SQL Server|2025 Developer 17.0.1000.7; SSMS 22; sqlcmd 18|Base OLTP, DW, experimento y seguridad|sql/01-11
+MongoDB|Server 9.0 (servicio local, puerto 27017); mongosh; Compass|Componente NoSQL|mongodb/01-06
+Spark / Python|PySpark 3.5.5; Python 3.12.10; Java 17.0.21; local[*] 12 núcleos, 6 GB; pandas 2.2.3|Big Data y escalabilidad|spark/*.ipynb
+Power BI y sistema|Power BI Desktop 2.160 (nov-2026); Windows 11 Pro 26200; Git|Dashboard BI; versionado|dashboard/powerbi; repositorio
+
+@@T 11
+EXP-01|BI|E1 OLTP base / E2 + 4 índices / E3 DW columnstore|600 000 líneas|Tiempo, CPU, páginas, checksum|10 corridas en caliente, mismo dataset|E3 ≥ 5x más rápido en Q1-Q3
+EXP-02|Big Data|Spark con 1, 4 y 12 núcleos|582 141 / 2,3 M / 9,3 M filas|Tiempo (ms), filas/s|1 calentamiento + 5 medidas; datos en memoria|4 núcleos ≥ 30 % más rápido en ×16
+EXP-03|Comparativo|Corrida en frío vs caliente (E1-E3)|600 000 líneas|Tiempo y páginas|Memoria vaciada antes de la 1.ª corrida|Frío más lento, en especial E3
+
+@@T 12
+T-01|RF-01|usp_RegistrarVenta con productos válidos|Venta guardada|VentaID 200001, OK – PASA|E-06a
+T-02|RF-01|Venta con cantidad 999 999 (sin stock)|ROLLBACK; total de ventas sin cambio|200 001 = 200 001 – PASA|E-06a
+T-03|RF-02|Stock 5 (< mínimo 20); sede 99 inexistente|1 alerta; error controlado|PASA|resultados/
+T-04|RF-03|UPDATE del email del cliente 100|Registro en AuditoriaLog con antes/después|AuditID 1 con JSON – PASA|E-06b
+T-05|RF-03|Precio del producto +5 %|Precio antes y después auditado|3,36 → 3,53 – PASA|E-06b
+T-06|RF-06|usr_analista lee Email|Permiso denegado|Error 230 – PASA|E-06c
+T-07|RF-06|usr_operativo intenta DELETE|Operación bloqueada|Permiso denegado – PASA|resultados/
+T-08|RF-04|Suma OLTP (emitidas) vs DW|Diferencia S/ 0,00|180 113 494,64 = 180 113 494,64 – PASA|E-06d
+T-09|RF-05|Filtro 2024 + Trujillo en Power BI|Medidas y gráficos se recalculan|S/ 11,96 millones – PASA|E-07b
+T-10|RF-07|Backups completo, diferencial y log + VERIFYONLY|"backup set is valid"|Válido – PASA|E-05
+T-11|RF-08|CREATE, READ, UPDATE y DELETE en MongoDB|601 → reclamo resuelto → 600 documentos|4 operaciones OK – PASA|E-08a, E-08b
+T-12|RF-09 / RNF-03|Notebook PySpark completo|0 errores; 0 vacíos; ≥ 2 resultados|582 141 filas, 3 resultados – PASA|E-08c
+T-13|RNF-06|KPI de Power BI vs consulta SQL|Mismos valores|−0,41 %, 94,8 %, S/ 24,77 en ambos – PASA|E-07
+
+@@T 13
+15/11/2026|Docente: el avance de la semana 6 es el Informe de Proyecto Final hasta Inteligencia de Negocios|Se reorganizó el entregable a esta plantilla|Aviso del aula virtual|Todo el equipo
+15/11/2026|Revisión interna: con el filtro Lima solo aparecía el segmento BODEGA (sesgo del generador)|Generador v2 con segmento independiente de la región; validación V13|E-07b antes/después|Jean Pool Vasquez
+21/11/2026|Compañero de clase: los "KPI" del dashboard eran solo medidas, sin meta|Se separaron medidas y KPI; 3 KPI con meta y semáforo|E-07 antes/después|Channel Oblea
+01/12/2026|Primera corrida de EXP-02 con tiempos erráticos (Power BI abierto)|Se repitió con el equipo libre y 5 repeticiones|resultados/spark|David Domingues
+01/12/2026|Datos de MongoDB demasiado uniformes (promedio 3,0 en todas las sedes)|Patrón de calificaciones distinto por sede|mongodb/01|Luiz Gutierrez
+
+@@T 14
+Channel Jennifer Oblea Ukuncham|Análisis del caso, requerimientos, diagrama ER, informe e Informe de Medición|diagramas/, informe/|Revisado por el equipo|25 %
+Jean Pool Alexander Vasquez Valderrama|Base OLTP, dataset, validaciones y dashboard Power BI|sql/01, 02, 05, 10; dashboard/|Revisado por el equipo|25 %
+Luiz Orlando Gutierrez Cabanillas|Procedimientos, triggers, roles, respaldos y MongoDB|sql/03, 04, 08, 09, 11; mongodb/|Revisado por el equipo|25 %
+David Estevan Domingues Pairazaman|ETL, Data Warehouse, experimento y PySpark|sql/06, 07; spark/|Revisado por el equipo|25 %
+
+@@T 15
+Claude (Anthropic), asistente de programación|Apoyo para generar y depurar scripts SQL, MongoDB, PySpark y Power BI, diagramas y borradores de texto|Código, scripts de automatización, textos y tablas|El equipo ejecutó todos los scripts, revisó las 13 pruebas, la reconciliación, los resultados de Spark y las capturas|Solo datos ficticios; ningún dato personal real; el equipo revisa y asume la autoría
+No se utilizó otra herramienta de IA|—|—|—|—
+
+@@T 17
+Registros / tamaño|200 001 ventas; 599 808 líneas|582 141 hechos|Extraídas − rechazadas = cargadas|Cuadra – PASA / E-06d
+Completitud|Email 99,0 % (50 vacíos)|100 %; 0 importes vacíos (Spark)|Obligatorios 100 %|PASA / E-02, E-08c
+Duplicados|0 RUC duplicados|3 858 líneas con producto repetido en una venta (0,66 %, válidas)|0 claves de negocio duplicadas|PASA con observación / E-08c
+Consistencia|100 % totales = suma del detalle; 0 huérfanos|Importe DW = OLTP; KPI Power BI = SQL|Diferencia S/ 0,00|PASA / E-06d, E-07
+
+@@T 18
+RUN-01/02|14-15/11/2026 – dataset v1|EXP-01 y EXP-03|1 fría + 10 calientes|Exitoso; valor atípico 16 306 ms en E1-Q1
+RUN-03|15/11/2026 – dataset v2|Pipeline SQL completo, EXP-01 y EXP-03|1 fría + 10 calientes|Exitoso – resultados/RUN-03_pipeline_final.log
+RUN-M|01/12/2026 – mongodb/01-06|Colección y CRUD|600 documentos|Exitoso – 4 operaciones OK
+RUN-S1|01/12/2026 – notebook v1|EXP-02 (Power BI abierto)|3 repeticiones|Erráticos (hasta 75 s); se descartó
+RUN-S2|01/12/2026 – notebook v2|EXP-02 con equipo libre|1 calentamiento + 5 medidas|Exitoso – resultados/spark/spark_escalabilidad.csv
+
+@@T 19
+EXP-01|BI|E1 OLTP base|Q1-Q3: 266-457 ms|2,2-3,8 cons/s|4 720-4 818 páginas|E-09
+EXP-01|BI|E3 DW columnstore|Q1-Q3: 25-48 ms|20,9-39,3 cons/s|240-369 páginas; 6,01 MB|E-09
+EXP-02|Big Data|9,3 M filas, 1 núcleo|2 942 ± 350 ms|3,2 M filas/s|1 núcleo de 12|E-08d
+EXP-02|Big Data|9,3 M filas, 4 núcleos|1 755 ± 180 ms|5,3 M filas/s|−40 % de tiempo|E-08d
+
+@@T 20
+Solución BI|ETL ≥ 3 reglas, estrella ≥ 3 dimensiones, ≥ 4 visualizaciones, KPI, OLAP, E3 ≥ 5x|5 reglas, 4 dimensiones, 3 KPI + 6 gráficos + 4 filtros, E3 9,5-11,5x|Cumple|E-07
+Solución Big Data|PySpark ≥ 10 000 registros, DataFrames + SparkSQL, ≥ 2 resultados; MongoDB con CRUD|582 141 (hasta 9,3 M) filas, 3 resultados; 4 operaciones CRUD|Cumple|E-08
+Integración / despliegue|Scripts reproducibles, pruebas PASA, repositorio versionado|13 pruebas PASA; resultados Spark y MongoDB en Power BI; GitHub|Cumple|E-15
+
+@@T 22
+OE-01 / OE-02|13 pruebas PASA (ROLLBACK, auditoría, roles, backups)|La automatización y la seguridad cumplen|Programar backups y restauración mensual|E-06 / R2
+OE-03|CRUD completo; Trujillo 2,65 de satisfacción y 40 % de reclamos|MongoDB aporta información que SQL no tenía|Revisar rutas de Trujillo|E-08a-b / R3
+OE-04|S/ 0,00 de diferencia; 1 de 3 KPI; campaña 2,5x|El BI es confiable y muestra decisiones accionables|ETL y refresco diarios|E-07 / R1
+OE-05 / OE-06|E3 9,5-11,5x; Spark 1,7x con 4 núcleos en 9,3 M filas|DW para reportes y Spark para volumen creciente|Parquet y carga incremental|E-08d, E-09 / R4
+
+@@T 23
+E-01|Dataset original y ficha de procedencia|sql/02_generar_datos.sql; DATOS_FICTICIOS/1_Base_dia_a_dia|v2 / 15-11-2026|Jean Pool Vasquez
+E-02|Dataset procesado y perfil de calidad|evidencias/E-02_validacion_ssms.png; DATOS_FICTICIOS/2_Data_Warehouse|v2 / 15-11-2026|Jean Pool Vasquez
+E-03|Datos sintéticos y método|sql/02 (HASHBYTES); mongodb/01 (fórmulas fijas)|v1.0 / 01-12-2026|Luiz Gutierrez
+E-04|Diseño experimental|sql/07_experimento.sql; spark/analisis_ventas_spark.ipynb (sección 8)|v1.0 / 01-12-2026|David Domingues
+E-05|Arquitectura, ER, estrella y respaldos|diagramas/E-05a, E-05b, E-05c; evidencias/E-05_backups_ssms.png|v1.0 / 01-12-2026|Channel Oblea
+E-06|Scripts SQL y capturas|sql/01-11; evidencias/E-06a a E-06d|v1.0 / 01-12-2026|Luiz Gutierrez
+E-07|Dashboard Power BI|dashboard/powerbi/VENTAS.pbip; evidencias/E-07, E-07b|v1.0 / 01-12-2026|Jean Pool Vasquez
+E-08|MongoDB y Spark|mongodb/; spark/; evidencias/E-08a a E-08e; resultados/spark, resultados/mongodb|v1.0 / 01-12-2026|David Domingues
+E-09|Comparación de escenarios|evidencias/E-09, E-09b; resultados/RUN-03_resultados_crudos.csv|v0.6 / 15-11-2026|David Domingues
+E-10|Logs y salidas|resultados/*.txt, *.log, *.csv|v1.0 / 01-12-2026|Todos
+E-11|Conclusiones y recomendaciones|Capítulo VII|v1.0 / 01-12-2026|Channel Oblea
+E-12|Retroalimentación y mejoras|Sección 5.5|v1.0 / 01-12-2026|Todos
+E-13|Demostración BI|dashboard/powerbi/VENTAS.pbip; sql/demo/DEMO_preguntas_profesor.sql|v1.0 / 01-12-2026|Jean Pool Vasquez
+E-14|Demostración Big Data|spark/analisis_ventas_spark.ipynb; mongodb/02-05|v1.0 / 01-12-2026|David Domingues
+E-15|Aportes individuales|Sección 5.6; historial de GitHub|v1.0 / 01-12-2026|Todos
+E-16|Declaración de uso de IA|Sección 5.7 y declaración final|v1.0 / 01-12-2026|Todos
+
+@@ANEXO D
+ANEXOS DEL INFORME
+ANEXO A. Requisitos funcionales y no funcionales con criterios de aceptación
+[[NT:req]]
+ANEXO B. Diccionario de datos del Data Warehouse
+[[NT:dicc]]
+ANEXO E. Resultados completos del experimento EXP-01
+[[NT:resultados]]
+ANEXO G. Cronograma y plan de riesgos
+[[NT:crono]]
+[[NT:riesgos]]
+ANEXO C. Alternativas y decisiones de arquitectura
+[[MOVER:6]]
+ANEXO F. Pruebas funcionales, de calidad y de seguridad
+[[MOVER:12]]
+ANEXO D. Código comentado de las secciones críticas
+El código completo está en el repositorio (carpetas sql, mongodb y spark). Aquí se muestran las secciones críticas comentadas línea a línea.
+D.1 Procedimiento usp_RegistrarVenta (transacción con TRY-CATCH, COMMIT y ROLLBACK)
+CODE: /* ---------- SP 2: registra una venta completa (cabecera + detalle + stock) ---------- */
+CODE: CREATE OR ALTER PROCEDURE dbo.usp_RegistrarVenta
+CODE:     @ClienteID  INT,
+CODE:     @VendedorID INT,
+CODE:     @SedeID     INT,
+CODE:     @Detalle    NVARCHAR(MAX)    -- JSON: [{"ProductoID":1,"Cantidad":3}, ...]
+CODE: AS
+CODE: BEGIN
+CODE:     SET NOCOUNT ON;
+CODE:     SET XACT_ABORT ON;                                       -- ante error grave, deshace todo
+CODE:     DECLARE @VentaID INT;
+CODE:     BEGIN TRY
+CODE:         BEGIN TRANSACTION;                                   -- inicio de la transaccion
+CODE:         INSERT dbo.Venta(Fecha, ClienteID, VendedorID, SedeID, Estado)
+CODE:         VALUES (SYSDATETIME(), @ClienteID, @VendedorID, @SedeID, 'EMITIDA');
+CODE:         SET @VentaID = SCOPE_IDENTITY();
+CODE:         INSERT dbo.DetalleVenta(VentaID, ProductoID, Cantidad, PrecioUnitario)
+CODE:         SELECT @VentaID, j.ProductoID, j.Cantidad, p.PrecioUnitario
+CODE:         FROM OPENJSON(@Detalle) WITH (ProductoID INT, Cantidad INT) j
+CODE:         JOIN dbo.Producto p ON p.ProductoID = j.ProductoID;
+CODE:         -- descuenta stock; si queda negativo la regla CHECK falla -> salta al CATCH
+CODE:         UPDATE i SET i.Stock = i.Stock - j.Cantidad
+CODE:         FROM dbo.Inventario i
+CODE:         JOIN OPENJSON(@Detalle) WITH (ProductoID INT, Cantidad INT) j ON j.ProductoID = i.ProductoID
+CODE:         WHERE i.SedeID = @SedeID;
+CODE:         UPDATE dbo.Venta SET Total = (SELECT SUM(Subtotal) FROM dbo.DetalleVenta WHERE VentaID = @VentaID)
+CODE:         WHERE VentaID = @VentaID;
+CODE:         COMMIT TRANSACTION;                                  -- todo OK: se guarda
+CODE:         EXEC dbo.usp_GenerarAlertasStock @SedeID;            -- revisa si algo quedo con poco stock
+CODE:         SELECT @VentaID AS VentaRegistrada, 'OK' AS Resultado;
+CODE:     END TRY
+CODE:     BEGIN CATCH
+CODE:         IF @@TRANCOUNT > 0 ROLLBACK TRANSACTION;             -- algo fallo: no se guarda nada
+CODE:         SELECT NULL AS VentaRegistrada, 'ERROR: ' + ERROR_MESSAGE() AS Resultado;
+CODE:     END CATCH
+CODE: END
+CODE: GO
+D.2 Trigger de auditoría trg_Auditoria_Cliente
+CODE: /* ---------- TRIGGER 1: auditoria de la tabla Cliente (datos personales) ---------- */
+CODE: CREATE OR ALTER TRIGGER dbo.trg_Auditoria_Cliente
+CODE: ON dbo.Cliente AFTER INSERT, UPDATE, DELETE
+CODE: AS
+CODE: BEGIN
+CODE:     SET NOCOUNT ON;
+CODE:     BEGIN TRY
+CODE:         DECLARE @op CHAR(6) = CASE WHEN EXISTS(SELECT 1 FROM inserted) AND EXISTS(SELECT 1 FROM deleted) THEN 'UPDATE'
+CODE:                                    WHEN EXISTS(SELECT 1 FROM inserted) THEN 'INSERT' ELSE 'DELETE' END;
+CODE:         INSERT dbo.AuditoriaLog(Tabla, Operacion, DatosAnteriores, DatosNuevos)
+CODE:         SELECT 'Cliente', @op,
+CODE:                (SELECT * FROM deleted  FOR JSON PATH),       -- como estaba antes
+CODE:                (SELECT * FROM inserted FOR JSON PATH);       -- como quedo despues
+CODE:     END TRY
+CODE:     BEGIN CATCH
+CODE:         IF @@TRANCOUNT > 0 ROLLBACK TRANSACTION;             -- si no se puede auditar, no se permite el cambio
+CODE:         THROW;
+CODE:     END CATCH
+CODE: END
+CODE: GO
+D.3 Roles y privilegios por objeto (script 04)
+CODE: IF DATABASE_PRINCIPAL_ID('rol_administrador') IS NULL CREATE ROLE rol_administrador;
+CODE: IF DATABASE_PRINCIPAL_ID('rol_analista')      IS NULL CREATE ROLE rol_analista;
+CODE: IF DATABASE_PRINCIPAL_ID('rol_operativo')     IS NULL CREATE ROLE rol_operativo;
+CODE: GRANT CONTROL ON DATABASE::DistribuidoraAndina TO rol_administrador;
+CODE: GRANT SELECT ON dbo.Cliente(ClienteID, RazonSocial, Segmento, RegionID) TO rol_analista;  -- permiso por columna
+CODE: DENY  SELECT ON dbo.Cliente(Email, Telefono, RUC) TO rol_analista;                        -- datos personales bloqueados
+CODE: DENY  SELECT ON dbo.AuditoriaLog TO rol_analista;
+CODE: GRANT EXECUTE ON dbo.usp_RegistrarVenta       TO rol_operativo;
+CODE: GRANT EXECUTE ON dbo.usp_ActualizarInventario TO rol_operativo;
+CODE: GRANT EXECUTE ON dbo.usp_GenerarAlertasStock  TO rol_operativo;
+CODE: DENY  DELETE  ON SCHEMA::dbo                  TO rol_operativo;
+D.4 MongoDB: CREATE (02_create.js) y UPDATE (04_update.js)
+CODE: db = db.getSiblingDB('andina_nosql');                  // base del componente NoSQL
+CODE: const col = db.comentarios_clientes;                    // coleccion de comentarios
+CODE: col.deleteMany({ venta_id: 200001 });                   // limpia una demo anterior (la prueba se puede repetir)
+CODE: const r = col.insertOne({                               // inserta UN documento nuevo
+CODE:   cliente_id: NumberInt(30),                            // mismo ClienteID que en SQL Server
+CODE:   venta_id: NumberInt(200001),                          // venta registrada con usp_RegistrarVenta
+CODE:   sede: 'ALMACEN LIMA NORTE',
+CODE:   region: 'LIMA',
+CODE:   fecha: new Date(),                                    // fecha y hora del comentario
+CODE:   canal: 'WHATSAPP',
+CODE:   calificacion: NumberInt(2),                           // 2 de 5 estrellas
+CODE:   comentario: 'Llego sin una caja de leche, pido que la repongan',
+CODE:   etiquetas: ['pedido_incompleto'],                     // arreglo de etiquetas
+CODE:   reclamo: { tipo: 'FALTANTE', resuelto: false }        // subdocumento: solo existe si hay reclamo
+CODE: });
+CODE: print('CREATE OK -> _id del nuevo documento: ' + r.insertedId);
+CODE: print('Total de comentarios en la coleccion: ' + col.countDocuments());
+CODE: const col = db.comentarios_clientes;
+CODE: const r = col.updateOne(
+CODE:   { cliente_id: 30, venta_id: 200001 },                 // que documento cambiar
+CODE:   { $set: { 'reclamo.resuelto': true,                   // cambia un campo dentro del subdocumento
+CODE:             respuesta: {                                // agrega un campo nuevo (no existia: esquema flexible)
+CODE:               texto: 'Se envio la caja faltante sin costo',
+CODE:               area: 'ATENCION AL CLIENTE',
+CODE:               fecha: new Date() } } }
+CODE: );
+CODE: print('UPDATE OK -> encontrados: ' + r.matchedCount + ' | modificados: ' + r.modifiedCount);
+CODE: printjson(col.findOne({ cliente_id: 30, venta_id: 200001 }, { _id: 0, reclamo: 1, respuesta: 1 }));
+D.5 PySpark: estacionalidad con SparkSQL y ranking con DataFrames
+CODE: ventas.createOrReplaceTempView('ventas')               # permite usar SQL sobre el DataFrame
+CODE: estacionalidad = spark.sql('''
+CODE:     SELECT Mes, NombreMes,
+CODE:            ROUND(SUM(Importe) / COUNT(DISTINCT Anio), 2) AS VentaPromedioMes   -- promedio de los 3 años
+CODE:     FROM ventas WHERE Anio BETWEEN 2023 AND 2025
+CODE:     GROUP BY Mes, NombreMes ORDER BY Mes''')
+CODE: ranking = (ventas.groupBy('Nombre', 'Categoria')                  # suma por producto (API DataFrames)
+CODE:            .agg(F.round(F.sum('Importe'), 2).alias('Ventas_S'))
+CODE:            .withColumn('Puesto', F.dense_rank().over(Window.orderBy(F.desc('Ventas_S')))))   # puesto general
+
+
